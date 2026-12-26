@@ -1,10 +1,10 @@
 {
   "date_utc": "2026-12-26",
-  "implementation_commit": "b631f232123773de81d41ef3ccc51ee8eed8c19e",
+  "implementation_commit": "b2c6be7483f1b86cf828863bad7d6e695c251d2e",
   "cpu_python": "3.12.12",
-  "pytest": "86 passed",
+  "pytest": "107 passed",
   "notebook_cells": "syntax compiled; not GPU executed",
-  "model_gate": "blocked: official hf_examples.py missing",
+  "model_gate": "ready for Kaggle trial; GPU execution not measured",
   "model_quality": "not measured",
   "latency": "not measured",
   "gpu_memory": "not measured",
@@ -14,7 +14,7 @@
   "stress_design_sample_images": 15,
   "results_json_created": false,
   "prior_log_preserved": true,
-  "parent_log_sha256": "9d8ac97a9d859012beac453d4e4d0aa446876b04639b245c9f593dc9d5c39ae7",
+  "parent_log_sha256": "4fa005a28690a71b26d5f6cdd2465cadcf604dd3c62535f123844362e618eeec",
   "unchanged_parent_markdown_sha256": {
     "01_IDEA.md": "cab58e23ba3bf9d5c21a35a5d44580789bef2856d1e53f7f98109c3cf88f7ff9",
     "02_RULES_AND_GUIDELINES.md": "52117c2a5d0c0baaf85e47756a43c8372ca4ab10e06334c11fd94eb32861b739",
@@ -29,5 +29,8 @@
     "11_SUBMISSION_KIT.md": "7cf588845d17e4ed7c215c548044336f29f7c1e851057f2cd68c323c69a66184",
     "13_FALLBACK_TRACK1.md": "06ebc9e8bf1926db85100d04e6b3a40b93a36292ef92c18b53abe09993e2639d",
     "README.md": "dfeb6d37097452066f864e80dcfd4107c210de0011c8faa9c0f4fba49c4e16b5"
-  }
+  },
+  "official_source_sha256": "3875523c1b4a6c8079a8d239edecc173348cc5f313c0787da0fabab66f1d9322",
+  "official_source": "references/patram/hf_examples.py",
+  "production_loader": "blocked pending successful gate_report.json"
 }
