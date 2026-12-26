@@ -142,7 +142,7 @@ def build_report(records,truth_rows,split,as_of=date(2026,12,26)):
         points=risk_coverage(methods[name])
         exact=[p for p in points if p['coverage']==target]
         matched[name]=exact[0] if exact else {'status':'not measured: no exact matched coverage without splitting tied scores'}
-    return {'schema_version':1,'split':split,'seed':42,'bootstrap_repeats':1000,
+    return {'schema_version':1,'evidence_kind':'patram-reads','split':split,'seed':42,'bootstrap_repeats':1000,
         'as_of':as_of.isoformat(),'policy':'hand-set; A/B agreement required','threshold':1.0,
         'model_id':model_id,'revision':revision,'quantisation':quantisation,
         'n_planned_documents':len(labels),'main':main,'per_field':per_field,'per_condition':per_condition,
@@ -159,6 +159,9 @@ def build_report(records,truth_rows,split,as_of=date(2026,12,26)):
 
 def write_report(report,path):
     # Only build_report produces production reports; no separate fixture writer.
+    if report.get('evidence_kind')!='patram-reads':
+        raise ValueError('Synthetic or unvalidated reports cannot be written as results.json')
+    guard_split(report['split'])
     path=Path(path)
     if path.name.lower()!='results.json':
         raise ValueError('Production evaluation writes only results.json')

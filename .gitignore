@@ -16,3 +16,14 @@ data/sroie/
 data/raw/
 outputs/
 .ipynb_checkpoints/
+
+# SROIE exports, datasets, and SROIE-derived stress images stay out of Git.
+data/images/
+data/receipts/
+data/stress/**/A/
+data/stress/**/A0/
+data/stress/A/
+data/stress/A0/
+*.arrow
+*.parquet
+*.zip

@@ -69,10 +69,10 @@ def intervals(rows, repeats=1000, seed=42):
 
 def risk_coverage(rows):
     # Binary scores yield discrete points, never a made-up smooth curve.
-    scores = sorted({r.get('score',0) for r in rows if r.get('value') is not None},reverse=True)
+    scores = sorted({r.get('score',0) for r in rows if r.get('value') is not None and r['status']=='accept'},reverse=True)
     points = []
     for threshold in scores:
-        chosen = [r for r in rows if r.get('value') is not None and r.get('score',0) >= threshold]
+        chosen = [r for r in rows if r.get('value') is not None and r['status']=='accept' and r.get('score',0) >= threshold]
         points.append({'threshold':threshold,'coverage':_ratio(len(chosen),len(rows)),
                        'silent_error_rate':_ratio(sum(not r['correct'] for r in chosen),len(chosen))})
     return points
