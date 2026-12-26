@@ -131,3 +131,24 @@ def test_worker_count_uses_physical_devices_and_keeps_two_gpu_sharding():
         validate(2,{'option':'A','single_gpu_verified':False},2)
     with pytest.raises(ValueError,match='one or two'):
         validate(3,gate,4)
+
+
+@pytest.mark.parametrize('provider',['module','notebook'])
+@pytest.mark.parametrize('marker',['environment','loaded_module','package'])
+def test_colab_wins_when_both_cloud_directories_exist(monkeypatch,provider,marker):
+    detector=detect_runtime if provider=='module' else gate_function('detect_runtime')
+    fake_host(monkeypatch,'colab')
+    monkeypatch.setattr(Path,'is_dir',lambda self:self in (Path('/kaggle'),Path('/content')))
+    if marker!='environment':
+        monkeypatch.delenv('COLAB_RELEASE_TAG')
+    if marker=='loaded_module':
+        monkeypatch.setitem(sys.modules,'google.colab',SimpleNamespace())
+    elif marker=='package':
+        monkeypatch.setattr(importlib.util,'find_spec',lambda name:object() if name=='google.colab' else None)
+    assert detector()=='colab'
+    assert cloud_paths(detector())[0]==Path('/content/pakkabill_gate')
+    option=next(n for n in gate_tree().body if isinstance(n,ast.Assign)
+                and any(isinstance(t,ast.Name) and t.id=='OPTION' for t in n.targets))
+    scope={'RUNTIME':detector()}
+    exec(compile(ast.Module(body=[option],type_ignores=[]),'synthetic-overlapping-directories','exec'),scope)
+    assert scope['OPTION']=='C'

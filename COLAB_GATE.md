@@ -39,3 +39,14 @@ Official references:
 - https://research.google.com/colaboratory/faq.html
 - https://github.com/googlecolab/colabtools/blob/main/google/colab/userdata.py
 - https://github.com/googlecolab/colabtools/blob/main/google/colab/files.py
+
+## If a single T4 was rejected as option A
+
+The earlier detector could mistake Colab for Kaggle when /kaggle also existed.
+The corrected notebook checks hosted Colab markers first. Re-upload the updated
+01_model_gate.ipynb and restart the session before running from the first cell.
+The first cell must print: Gate build: colab-priority-v2 | runtime: colab | option: C.
+The report path must be /content/pakkabill_gate/gate_report.json.
+Preserve any earlier failed report before restarting if you need its diagnostics.
+Do not remove the two-GPU check; it still applies to Kaggle option A.
+This preflight failure occurred before model loading; it is not a Patram quality result.

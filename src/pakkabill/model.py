@@ -6,8 +6,8 @@ def detect_runtime():
     import importlib.util
     import os
     import sys
-    if Path("/kaggle").is_dir():
-        return "kaggle"
+    # A Kaggle-named folder can be left behind by code running inside Colab.
+    # Host-specific Colab markers take priority over that directory's existence.
     if Path("/content").is_dir():
         hosted = bool(os.environ.get("COLAB_RELEASE_TAG") or os.environ.get("COLAB_BACKEND_VERSION")
                       or "google.colab" in sys.modules)
@@ -18,6 +18,8 @@ def detect_runtime():
                 hosted = False
         if hosted:
             return "colab"
+    if Path("/kaggle").is_dir():
+        return "kaggle"
     raise RuntimeError("Run model calls only on Kaggle or hosted Colab; never download weights on the PC.")
 
 def cloud_paths(runtime):
