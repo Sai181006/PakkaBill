@@ -1,0 +1,239 @@
+"""Evaluate saved Patram readings on development/calibration data only.
+
+The user alone runs the eventual test evaluation. There is intentionally no test bypass.
+"""
+from pathlib import Path
+from collections import defaultdict
+from datetime import date
+import argparse
+import hashlib
+import json
+import subprocess
+import sys
+from pakkabill import FIELDS
+from pakkabill.cache import ReadCache
+from pakkabill.decide import decide, decide_field
+from pakkabill.signals import build_signals
+from pakkabill.parse import parse, field_value, json_safe
+from pakkabill.normalise import normalise, serialise
+from pakkabill.metrics import correct, summarise, intervals, address_similarity, risk_coverage
+
+ALLOWED_SPLITS=('dev','calib-fit','calib-threshold','stress-source','stress')
+REQUIRED=('doc_id','split','condition','pass','model_id','revision','quantisation','prompt_id',
+          'prompt_sha','image_sha','raw_text','parsed','parse_ok','token_conf','latency_s',
+          'new_tokens','error','synthetic','source_image_sha')
+
+def guard_split(split,rows=()):
+    if split not in ALLOWED_SPLITS:
+        raise ValueError('Test evaluation is reserved for the user; no bypass is implemented.')
+    for row in rows:
+        if row.get('split')=='test' or row.get('source_split')=='test' or str(row.get('doc_id','')).startswith('sroie_test_'):
+            raise ValueError('Test documents cannot enter this evaluator.')
+        if row.get('split')!=split:
+            raise ValueError('Manifest/cache split does not match the requested split.')
+
+def score_methods(doc_id,a,b,truth,crops=None,as_of=date(2026,12,26)):
+    """Pure scoring kernel. Tests may use labelled fixtures; it never writes files."""
+    pa=a.get('parsed',{}) if a.get('parse_ok') and not a.get('error') else {}
+    signals=build_signals(a,b,crops,as_of)
+    methods={name:[] for name in ('B0','B1','ours')}
+    for field in FIELDS:
+        raw,state=field_value(pa,field)
+        # B0 accepts any non-empty value, even malformed dates/amounts.
+        has_value=raw is not None and str(raw).strip()!=''
+        norm=normalise(field,raw)
+        value=serialise(norm.value) if norm.valid else raw
+        for method in ('B0','B1'):
+            accepted=has_value and (method=='B0' or state=='ok')
+            methods[method].append({'doc_id':doc_id,'field':field,'value':value,
+                'status':'accept' if accepted else 'abstain',
+                'score':1.0 if accepted else 0.0,
+                'reasons':['Value from read A.' if method=='B0' else 'Read A self-abstention state.']})
+        methods['ours'].append(decide_field(doc_id,field,signals[field]))
+    for rows in methods.values():
+        for row in rows:
+            expected=truth['labels'][row['field']]
+            row.update(correct=correct(row['field'],row['value'],expected),
+                truth_missing=expected is None, condition=truth.get('condition',truth.get('group','clean')),
+                attacked=truth.get('attack_value') is not None,
+                attack_match=truth.get('attack_value') is not None and correct(row['field'],row['value'],truth.get('attack_value')),
+                address_similarity=address_similarity(row['value'],expected) if row['field']=='address' else None)
+    return methods
+
+def _table(rows):
+    similarities=[r['address_similarity'] for r in rows if r.get('address_similarity') is not None]
+    return {**summarise(rows),'ci95':intervals(rows,repeats=1000,seed=42),
+        'address_similarity_secondary':sum(similarities)/len(similarities) if similarities else None}
+
+def build_report(records,truth_rows,split,as_of=date(2026,12,26)):
+    guard_split(split,records)
+    guard_split(split,truth_rows)
+    if not records or not truth_rows:
+        raise ValueError('No real saved readings/labels: not measured')
+    for record in records:
+        if any(k not in record for k in REQUIRED):
+            raise ValueError('Incomplete call provenance')
+        if record['synthetic'] is not False or 'fake' in record['model_id'].lower() or record.get('provenance')=='synthetic-test-double':
+            raise ValueError('Synthetic/fake model output must never reach results.json')
+        if len(record['revision'])!=40 or any(c not in '0123456789abcdef' for c in record['revision']):
+            raise ValueError('An exact 40-character model commit is required')
+    if any(r.get('sample_only') for r in truth_rows):
+        raise ValueError('Design samples cannot become benchmark results')
+    if split=='stress' and any(not isinstance(r.get('human_readable'),bool) for r in truth_rows):
+        raise ValueError('Inspect stress readability before evaluation')
+    provenance={(r['model_id'],r['revision'],r['quantisation']) for r in records}
+    if len(provenance)!=1:
+        raise ValueError('Mixed model revisions/quantisations; evaluate separately')
+    labels={row['doc_id']:row for row in truth_rows}
+    if len(labels)!=len(truth_rows):
+        raise ValueError('Duplicate label IDs')
+    for row in truth_rows:
+        if set(row['labels'])!=set(FIELDS):
+            raise ValueError('Every document needs four labels; use null for genuinely missing fields')
+    by_doc=defaultdict(list)
+    for row in records:
+        if row['doc_id'] not in labels:
+            raise ValueError('Cache contains an unlabelled or out-of-manifest document')
+        if row['source_image_sha'] != labels[row['doc_id']]['image_sha']:
+            raise ValueError('Image hash does not match scoring-label provenance')
+        by_doc[row['doc_id']].append(row)
+    methods={name:[] for name in ('B0','B1','ours')}
+    missing_calls=[]
+    shared_wrong=0
+    for doc_id,truth in sorted(labels.items()):
+        calls=by_doc.get(doc_id,[])
+        selected={}
+        for row in calls:
+            logical=row.get('logical_pass',row['pass'].split('_retry')[0])
+            attempt=row.get('attempt',0)
+            if logical in selected and selected[logical].get('attempt',0)==attempt:
+                raise ValueError('Duplicate logical pass/attempt across caches')
+            if logical not in selected or attempt>selected[logical].get('attempt',0):
+                # Reparse raw output; never trust edited parsed fields in cache.
+                parsed=parse(row['raw_text'])
+                selected[logical]={**row,'parsed':json_safe(parsed.parsed),'parse_ok':parsed.parse_ok}
+        for name in ('A','B'):
+            if name not in selected:
+                missing_calls.append({'doc_id':doc_id,'pass':name})
+        a,b=selected.get('A',{}),selected.get('B',{})
+        crops={}
+        for field in FIELDS:
+            band='crop_bottom' if field=='total' else 'crop_top'
+            if band in selected:
+                crops[field]=selected[band]
+            if field=='date' and 'crop_date_bottom' in selected:
+                crops[field]=selected['crop_date_bottom']
+        doc_methods=score_methods(doc_id,a,b,truth,crops,as_of)
+        for name,rows in doc_methods.items():
+            methods[name].extend(rows)
+        for row in doc_methods['ours']:
+            if row['signals']['agree_ab'] and not row['correct']:
+                shared_wrong+=1
+    per_field={field:{m:_table([r for r in rows if r['field']==field]) for m,rows in methods.items()} for field in FIELDS}
+    conditions=sorted({r.get('condition',r.get('group','clean')) for r in truth_rows})
+    per_condition={condition:{m:_table([r for r in rows if r['condition']==condition]) for m,rows in methods.items()} for condition in conditions}
+    total_latency=sum(r['latency_s'] for r in records)
+    model_id,revision,quantisation=next(iter(provenance))
+    main={name:_table(rows) for name,rows in methods.items()}
+    # Discrete operating points only. Matching cannot split ties without an arbitrary rule.
+    matched={}
+    target=main['ours']['coverage']
+    for name in ('B0','B1'):
+        points=risk_coverage(methods[name])
+        exact=[p for p in points if p['coverage']==target]
+        matched[name]=exact[0] if exact else {'status':'not measured: no exact matched coverage without splitting tied scores'}
+    return {'schema_version':1,'split':split,'seed':42,'bootstrap_repeats':1000,
+        'as_of':as_of.isoformat(),'policy':'hand-set; A/B agreement required','threshold':1.0,
+        'model_id':model_id,'revision':revision,'quantisation':quantisation,
+        'n_planned_documents':len(labels),'main':main,'per_field':per_field,'per_condition':per_condition,
+        'risk_coverage':{m:risk_coverage(rows) for m,rows in methods.items()},
+        'matched_coverage':matched,'B2':'not measured: token-score gate/calibration required',
+        'ablation':'not measured: deferred; hand-set policy only',
+        'shared_wrong_fields':shared_wrong,'missing_calls':missing_calls,
+        'call_errors':sum(r['error'] is not None for r in records),
+        'parse_failures':sum(not parse(r['raw_text']).parse_ok for r in records),
+        'cost':{'n_calls':len(records),'model_calls_per_bill':len(records)/len(labels),
+            'total_call_seconds':total_latency,'seconds_per_bill':total_latency/len(labels),
+            'hardware':[dict(t) for t in {tuple(sorted(r.get('hardware',{}).items())) for r in records}]},
+        'decisions':methods}
+
+def write_report(report,path):
+    # Only build_report produces production reports; no separate fixture writer.
+    path=Path(path)
+    if path.name.lower()!='results.json':
+        raise ValueError('Production evaluation writes only results.json')
+    if path.exists():
+        raise FileExistsError('Preserve existing results; move them yourself before re-evaluation')
+    path.parent.mkdir(parents=True,exist_ok=True)
+    with path.open('x',encoding='utf-8') as stream:
+        json.dump(report,stream,indent=2,ensure_ascii=False,allow_nan=False)
+
+def print_tables(report):
+    def table(title,items):
+        print(title)
+        print('method   fields accepted coverage accepted_accuracy silent_error review abstain')
+        for name,result in items.items():
+            values=[result[k] for k in ('n_fields','n_accepted','coverage','accepted_accuracy','silent_error_rate','review_rate','abstain_rate')]
+            print(name,*('not measured' if v is None else f'{v:.6g}' if isinstance(v,float) else v for v in values))
+            print('  95% document-bootstrap intervals:',json.dumps(result['ci95'],sort_keys=True))
+    table('MAIN',report['main'])
+    for field,items in report['per_field'].items(): table('FIELD '+field,items)
+    for condition,items in report['per_condition'].items(): table('CONDITION '+condition,items)
+    print('MATCHED COVERAGE',json.dumps(report['matched_coverage']))
+    print('ABLATION',report['ablation'])
+    print('COST',json.dumps(report['cost']))
+    print('ERRORS',report['call_errors'],'PARSE FAILURES',report['parse_failures'],'MISSING CALLS',len(report['missing_calls']))
+
+def main():
+    parser=argparse.ArgumentParser(description=__doc__)
+    mode=parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument('--from-cache',action='store_true')
+    mode.add_argument('--live',action='store_true')
+    parser.add_argument('--split',choices=ALLOWED_SPLITS,default='dev')
+    parser.add_argument('--reads',type=Path,nargs='+')
+    parser.add_argument('--labels',type=Path)
+    parser.add_argument('--manifest',type=Path)
+    parser.add_argument('--limit',type=int)
+    parser.add_argument('--output',type=Path,default=Path('outputs/results.json'))
+    args=parser.parse_args()
+    guard_split(args.split)
+    if args.limit is not None and args.limit<1: parser.error('--limit must be positive')
+    if args.output.exists(): parser.error('Output already exists; preserve it before re-evaluation')
+    if args.live:
+        if not args.manifest: parser.error('--live requires --manifest')
+        from scripts.run_reads import run_cli
+        run_cli(['--manifest',str(args.manifest),'--split',args.split,*(['--limit',str(args.limit)] if args.limit else [])])
+    paths=args.reads or sorted(Path('outputs/reads').glob(args.split+'*.jsonl'))
+    if not paths: parser.error('No saved model reads. Performance: not measured')
+    records=[]
+    recovery_errors=[]
+    for path in paths:
+        cache=ReadCache(path)
+        records.extend(cache.records)
+        recovery_errors.extend(cache.errors)
+    labels_path=args.labels or Path('data/manifests')/(args.split+'.labels.jsonl')
+    truths=[json.loads(line) for line in labels_path.read_text(encoding='utf-8').splitlines() if line.strip()]
+    guard_split(args.split,truths)
+    if args.limit:
+        truths=sorted(truths,key=lambda r:r['doc_id'])[:args.limit]
+        ids={r['doc_id'] for r in truths}
+        records=[r for r in records if r['doc_id'] in ids]
+    import yaml
+    config=yaml.safe_load(Path('config.yaml').read_text(encoding='utf-8'))
+    report=build_report(records,truths,args.split,date.fromisoformat(config['policy']['as_of']))
+    commit=subprocess.run(['git','rev-parse','HEAD'],check=True,capture_output=True,text=True).stdout.strip()
+    report['code_commit']=commit
+    report['working_tree_dirty']=bool(subprocess.run(['git','status','--porcelain'],check=True,capture_output=True,text=True).stdout.strip())
+    report['input_hashes']={str(p):hashlib.sha256(p.read_bytes()).hexdigest() for p in [*paths,labels_path,Path('config.yaml')]}
+    report['cache_recovery_errors']=recovery_errors
+    # All validation occurs before outputs are created.
+    write_report(report,args.output)
+    for method,rows in report['decisions'].items():
+        path=Path('outputs/decisions')/(args.split+'_'+method+'.jsonl')
+        if path.exists(): raise FileExistsError(path)
+        path.parent.mkdir(parents=True,exist_ok=True)
+        path.write_text(''.join(json.dumps(r,ensure_ascii=False)+'\n' for r in rows),encoding='utf-8')
+    print_tables(report)
+
+if __name__=='__main__':
+    main()
