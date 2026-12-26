@@ -1,0 +1,7 @@
+{
+  "source": "user-provided official hf_examples.py",
+  "source_url": "https://huggingface.co/bharatgenai/Patram1.5-7B/resolve/main/examples/hf_examples.py",
+  "sha256": "3875523c1b4a6c8079a8d239edecc173348cc5f313c0787da0fabab66f1d9322",
+  "upstream_revision": "not measured; Kaggle gate resolves and verifies source at a pinned commit",
+  "execution": "not executed locally; inspected as source only"
+}
