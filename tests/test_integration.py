@@ -63,7 +63,11 @@ def test_notebook_cells_compile_and_have_no_outputs():
                 compile(''.join(cell['source']),f'{path.name}:cell{i}','exec')
                 assert cell['outputs']==[] and cell['execution_count'] is None
     gate=json.loads((root/'notebooks/01_model_gate.ipynb').read_text(encoding='utf-8'))
-    assert 'BLOCKED' in ''.join(gate['cells'][0]['source'])
+    assert 'official hf_examples.py' in ''.join(gate['cells'][0]['source'])
+    code = '\n'.join(''.join(c['source']) for c in gate['cells'] if c['cell_type']=='code')
+    assert 'NotImplementedError' not in code
+    assert 'test' not in [line.strip() for line in code.splitlines() if line.strip().startswith('split=')]
+    assert 'split="train"' in code
 
 def test_cli_refuses_test_without_writing_anything(tmp_path):
     script=Path(__file__).resolve().parents[1]/'evaluate.py'

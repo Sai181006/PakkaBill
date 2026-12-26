@@ -3,8 +3,9 @@
 Patram bill readings with CPU decisions: accept, review or abstain.
 
 Development status: CPU implementation available. Model quality, latency, GPU memory
-and benchmark results: **not measured**. The official hf_examples.py is missing;
-the model gate and real reader are blocked until it is supplied.
+and benchmark results: **not measured**. The official hf_examples.py has been supplied.
+The standalone [model gate](notebooks/01_model_gate.ipynb) is ready for a Kaggle trial.
+The production loader awaits the returned gate_report.json.
 
 From this directory on this PC:
 

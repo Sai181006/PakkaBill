@@ -21,3 +21,7 @@ Test command (from this repo): `.venv\Scripts\python.exe -m pytest -q` (Linux: `
 ## Layout
 
 config.yaml; requirements.txt; pyproject.toml; evaluate.py; prompts/{read_a,read_b,crop_top,crop_bottom}.txt; src/pakkabill/{model,cache,prepare,parse,normalise,rules,signals,decide,metrics}.py; scripts/{make_splits,make_stress,run_reads}.py; notebooks/{01_model_gate,02_run_reads}.ipynb; data/{splits.json,stress,manifests}; outputs/{reads,decisions,results.json}; tests/. Deferred: calibrate.py, demo.py, make_charts.py, write-up. LICENSE and NOTICE are metadata.
+
+## Official source and gate handoff
+
+The user supplied hf_examples.py. Its unchanged reference is references/patram/hf_examples.py with provenance.json. generate_official in model.py implements its single-image ask convention; the standalone gate embeds the same CPU-tested function. notebooks/01_model_gate.ipynb is ready for a Kaggle trial; GPU success is not measured. Follow KAGGLE_GATE.md. Keep production load_patram blocked until the user returns a successful gate_report.json. Gate reports embed SROIE train images and must stay out of Git.

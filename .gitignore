@@ -27,3 +27,7 @@ data/stress/A0/
 *.arrow
 *.parquet
 *.zip
+
+# Gate reports embed benchmark train images and stay local.
+gate_report*.json
+pakkabill_gate/

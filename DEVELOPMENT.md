@@ -1,13 +1,18 @@
 # Development handoff
 
-## Immediate blocker
+## Next step: run the Kaggle model gate
 
-Supply the official examples/hf_examples.py and its example assets. No Patram invocation
-has been inferred from the architecture's community snippet. The two load_patram
-boundaries are intentionally unfinished: one in the standalone gate, one in model.py.
-After the official file arrives, complete the gate adapter first. Run the gate on
-Kaggle T4 x2, inspect at least 4/5 correct totals, and bring back gate_report.json.
-The gate scaffold is not a working GPU test yet.
+The user supplied official hf_examples.py. Its unmodified reference and provenance are
+in references/patram/. The normal invocation is implemented in generate_official in
+model.py and embedded identically into notebooks/01_model_gate.ipynb.
+The notebook is standalone: no repository upload or manual asset download is needed.
+It downloads the single official electricity-bill.png asset on Kaggle using HF_TOKEN.
+It verifies the source at a pinned official commit against the supplied source.
+
+Follow KAGGLE_GATE.md. After inspecting the official example and five seeded SROIE
+train receipts, fill the final inspection cell and return gate_report.json.
+Only then finish production load_patram using the option/revision/environment that
+actually passed. Its placeholder remains intentional. No GPU result is claimed.
 
 ## CPU commands
 
@@ -83,8 +88,9 @@ Only one retry per reading. Crops use fixed bands, never labels or OCR boxes.
 The current hand policy records crop evidence but still requires A/B agreement.
 
 notebooks/02_run_reads.ipynb launches two isolated GPU workers only for gate-verified
-one-GPU B/C. Option A uses one process spanning both GPUs. Adapter integration,
-token scores, CUDA recovery and physical two-GPU execution remain untested.
+one-GPU B/C. Option A uses one process spanning both GPUs. The official invocation is CPU-contract-tested.
+GPU adapter integration, token-score support, CUDA recovery and physical two-GPU
+execution remain untested. The production loader awaits the gate report.
 
 ## Evaluation
 
@@ -113,7 +119,8 @@ user-authorized phase must enable the user's final runs.
 
 ## Spec issues
 
-- hf_examples.py is absent; the architecture's illustrative community call is not authoritative.
+- hf_examples.py has now been supplied. Its invocation is authoritative; A/B/C loading
+  experiments follow file 04 because the example itself accepts an already loaded model.
 - Older file 10 permits --allow-unfrozen test evaluation. The current user instruction forbids it.
 - File 04 names kaggle_run.ipynb; current requested names are 01_model_gate.ipynb and 02_run_reads.ipynb.
 - The generic crop flow can imply accepting a crop match; the hand-set policy explicitly requires A/B agreement.
