@@ -17,7 +17,7 @@ from pakkabill.prepare import prepare, image_sha, crop_band
 from pakkabill.parse import parse, json_safe, field_value, extraction_ok
 from pakkabill.normalise import normalise
 from pakkabill.signals import build_signals
-from pakkabill.model import load_patram
+from pakkabill.model import load_patram, detect_runtime
 
 ALLOWED_SPLITS=('dev','calib-fit','calib-threshold','stress-source','stress')
 FORBIDDEN={'words','bboxes'}
@@ -62,8 +62,10 @@ def run_reads(manifest,model,output,split='dev',passes=('A','B'),limit=None,
     synthetic=getattr(model,'synthetic',None)
     if not isinstance(synthetic,bool):
         raise ValueError('Reader must explicitly declare synthetic provenance')
-    if not synthetic and (not re.fullmatch(r'[a-f0-9]{40}',model.revision) or not Path('/kaggle').exists()):
-        raise ValueError('Real model reads require Kaggle and an immutable model revision')
+    if not synthetic:
+        if not re.fullmatch(r'[a-f0-9]{40}', model.revision):
+            raise ValueError('Real model reads require an immutable model revision')
+        detect_runtime()  # permits hosted Kaggle/Colab, never local PC weights
     cache=ReadCache(output)
     generation_settings=generation_settings or {'seed':42,'do_sample':False,'max_new_tokens':768}
     if generation_settings.get('seed')!=42 or generation_settings.get('do_sample') is not False:

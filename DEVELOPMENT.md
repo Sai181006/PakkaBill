@@ -1,15 +1,15 @@
 # Development handoff
 
-## Next step: run the Kaggle model gate
+## Next step: run the hosted GPU model gate
 
 The user supplied official hf_examples.py. Its unmodified reference and provenance are
 in references/patram/. The normal invocation is implemented in generate_official in
 model.py and embedded identically into notebooks/01_model_gate.ipynb.
 The notebook is standalone: no repository upload or manual asset download is needed.
-It downloads the single official electricity-bill.png asset on Kaggle using HF_TOKEN.
+It downloads the single official electricity-bill.png asset on the selected cloud runtime using HF_TOKEN.
 It verifies the source at a pinned official commit against the supplied source.
 
-Follow KAGGLE_GATE.md. After inspecting the official example and five seeded SROIE
+Follow COLAB_GATE.md for Colab or KAGGLE_GATE.md for Kaggle. After inspecting the official example and five seeded SROIE
 train receipts, fill the final inspection cell and return gate_report.json.
 Only then finish production load_patram using the option/revision/environment that
 actually passed. Its placeholder remains intentional. No GPU result is claimed.
@@ -89,7 +89,7 @@ The current hand policy records crop evidence but still requires A/B agreement.
 
 notebooks/02_run_reads.ipynb launches two isolated GPU workers only for gate-verified
 one-GPU B/C. Option A uses one process spanning both GPUs. The official invocation is CPU-contract-tested.
-GPU adapter integration, token-score support, CUDA recovery and physical two-GPU
+Colab/Kaggle GPU adapter integration, token-score support, CUDA recovery and physical two-GPU
 execution remain untested. The production loader awaits the gate report.
 
 ## Evaluation
@@ -131,3 +131,18 @@ user-authorized phase must enable the user's final runs.
   did not independently reverify external event/model/dataset pages.
 
 No test data was used, no freeze tag was created, and no calibration/demo/write-up was started.
+
+
+## Colab host update
+
+The user switched from Kaggle to Colab. This supersedes the original host restriction
+without permitting local PC weights. The same gate detects Kaggle or hosted Colab,
+uses the host's secret provider, and preserves the installed torch. Its Colab default
+is option C, the original model with experimental 4-bit loading; Kaggle still defaults
+to A. This is the single-GPU fallback listed in file 06, not a quality-driven choice.
+Colab GPU hardware is recorded when run; no GPU configuration is claimed in advance.
+Report path: /content/pakkabill_gate/gate_report.json. Download it before ending the
+session. The optional final download cell uses google.colab.files.download.
+Production notebook paths and secret setup also recognize Colab, but its loader
+remains blocked pending the passing gate report. New cloud sessions must restore
+saved caches; no Drive mount is performed automatically.

@@ -1,4 +1,6 @@
-# Run the standalone model gate
+# Run the standalone model gate on Kaggle
+
+For Colab, use COLAB_GATE.md instead. The same notebook detects either host.
 
 Only this notebook is needed:
 
