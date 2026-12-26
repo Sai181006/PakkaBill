@@ -1,0 +1,5 @@
+# CPU only. GPU dependencies are isolated in the Kaggle gate notebook.
+Pillow==11.3.0
+PyYAML==6.0.3
+pytest==8.4.2
+setuptools==80.9.0

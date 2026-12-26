@@ -1,0 +1,7 @@
+Look at the bill image and copy the printed text for each item below. Do not calculate or guess.
+1. Final amount the customer must pay
+2. Date of the bill
+3. Name of the shop or company that issued it
+4. Full address of that shop or company
+Return only JSON: {"total": ..., "date": ..., "company": ..., "address": ...}
+Write null for anything absent or unreadable.

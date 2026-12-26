@@ -1,0 +1,15 @@
+seed: 42
+model:
+  id: bharatgenai/Patram1.5-7B
+  revision: null  # blocked until gate returns exact working commit
+  option: A
+  quantisation: none
+  do_sample: false
+  max_new_tokens: 768
+prepare:
+  max_side: 1600
+policy:
+  kind: hand-set
+  threshold: 1.0
+  as_of: '2026-12-26'
+run_size: null  # user chooses after gate; no final splits or stress size yet
