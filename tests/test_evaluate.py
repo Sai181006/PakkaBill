@@ -44,3 +44,9 @@ def test_synthetic_output_blocked_before_results(tmp_path):
 def test_no_data_is_not_measured():
     with pytest.raises(ValueError,match='not measured'):
         build_report([],[],'dev')
+
+
+def test_writer_rejects_unvalidated_fixture_report(tmp_path):
+    with pytest.raises(ValueError,match='Synthetic'):
+        write_report({'synthetic':True},tmp_path/'results.json')
+    assert not (tmp_path/'results.json').exists()

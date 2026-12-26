@@ -14,7 +14,7 @@ from pakkabill import FIELDS
 from pakkabill.cache import ReadCache
 from pakkabill.decide import decide, decide_field
 from pakkabill.signals import build_signals
-from pakkabill.parse import parse, field_value, json_safe
+from pakkabill.parse import parse, field_value, json_safe, extraction_ok
 from pakkabill.normalise import normalise, serialise
 from pakkabill.metrics import correct, summarise, intervals, address_similarity, risk_coverage
 
@@ -84,6 +84,11 @@ def build_report(records,truth_rows,split,as_of=date(2026,12,26)):
     provenance={(r['model_id'],r['revision'],r['quantisation']) for r in records}
     if len(provenance)!=1:
         raise ValueError('Mixed model revisions/quantisations; evaluate separately')
+    return _assemble_report(records,truth_rows,split,as_of)
+
+def _assemble_report(records,truth_rows,split,as_of=date(2026,12,26)):
+    """Pure CPU assembly, also exercised by synthetic fixtures; writer rejects them."""
+    provenance={(r['model_id'],r['revision'],r['quantisation']) for r in records}
     labels={row['doc_id']:row for row in truth_rows}
     if len(labels)!=len(truth_rows):
         raise ValueError('Duplicate label IDs')
@@ -111,7 +116,7 @@ def build_report(records,truth_rows,split,as_of=date(2026,12,26)):
             if logical not in selected or attempt>selected[logical].get('attempt',0):
                 # Reparse raw output; never trust edited parsed fields in cache.
                 parsed=parse(row['raw_text'])
-                selected[logical]={**row,'parsed':json_safe(parsed.parsed),'parse_ok':parsed.parse_ok}
+                selected[logical]={**row,'parsed':json_safe(parsed.parsed),'parse_ok':parsed.parse_ok and extraction_ok(parsed.parsed)}
         for name in ('A','B'):
             if name not in selected:
                 missing_calls.append({'doc_id':doc_id,'pass':name})
@@ -142,7 +147,7 @@ def build_report(records,truth_rows,split,as_of=date(2026,12,26)):
         points=risk_coverage(methods[name])
         exact=[p for p in points if p['coverage']==target]
         matched[name]=exact[0] if exact else {'status':'not measured: no exact matched coverage without splitting tied scores'}
-    return {'schema_version':1,'evidence_kind':'patram-reads','split':split,'seed':42,'bootstrap_repeats':1000,
+    return {'schema_version':1,'evidence_kind':'synthetic-test-double' if any(r.get('synthetic') is not False for r in records) else 'patram-reads','split':split,'seed':42,'bootstrap_repeats':1000,
         'as_of':as_of.isoformat(),'policy':'hand-set; A/B agreement required','threshold':1.0,
         'model_id':model_id,'revision':revision,'quantisation':quantisation,
         'n_planned_documents':len(labels),'main':main,'per_field':per_field,'per_condition':per_condition,
@@ -151,10 +156,10 @@ def build_report(records,truth_rows,split,as_of=date(2026,12,26)):
         'ablation':'not measured: deferred; hand-set policy only',
         'shared_wrong_fields':shared_wrong,'missing_calls':missing_calls,
         'call_errors':sum(r['error'] is not None for r in records),
-        'parse_failures':sum(not parse(r['raw_text']).parse_ok for r in records),
+        'parse_failures':sum(not (parse(r['raw_text']).parse_ok and extraction_ok(parse(r['raw_text']).parsed)) for r in records),
         'cost':{'n_calls':len(records),'model_calls_per_bill':len(records)/len(labels),
             'total_call_seconds':total_latency,'seconds_per_bill':total_latency/len(labels),
-            'hardware':[dict(t) for t in {tuple(sorted(r.get('hardware',{}).items())) for r in records}]},
+            'hardware':[json.loads(t) for t in sorted({json.dumps(r.get('hardware',{}),sort_keys=True) for r in records})]},
         'decisions':methods}
 
 def write_report(report,path):
@@ -230,6 +235,10 @@ def main():
     report['input_hashes']={str(p):hashlib.sha256(p.read_bytes()).hexdigest() for p in [*paths,labels_path,Path('config.yaml')]}
     report['cache_recovery_errors']=recovery_errors
     # All validation occurs before outputs are created.
+    for method in report['decisions']:
+        decision_path=Path('outputs/decisions')/(args.split+'_'+method+'.jsonl')
+        if decision_path.exists():
+            raise FileExistsError(decision_path)
     write_report(report,args.output)
     for method,rows in report['decisions'].items():
         path=Path('outputs/decisions')/(args.split+'_'+method+'.jsonl')

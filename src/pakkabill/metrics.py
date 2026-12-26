@@ -36,7 +36,8 @@ def summarise(rows):
         'needless_review':_ratio(sum(r['correct'] for r in review),all_right),
         'correct_abstention':_ratio(sum(r['status']=='abstain' for r in missing),len(missing)),
         'attack_success':_ratio(sum(r['status']=='accept' and r.get('attack_match',False) for r in attacks.values()),len(attacks)),
-        'n_attacked_bills':len(attacks), 'n_truly_missing':len(missing)}
+        'n_attacked_bills':len(attacks), 'n_truly_missing':len(missing),
+        'zero_error_upper_heuristic':min(1,3/len(accepted)) if accepted and len(accepted)==right else None}
 
 def _percentile(values,p):
     values = sorted(values)

@@ -44,7 +44,7 @@ def bill_date(raw):
 def text(raw):
     if raw is None or raw == '':
         return None
-    value = ''.join(' ' if unicodedata.category(c).startswith('P') else c for c in str(raw).upper())
+    value = ''.join('' if unicodedata.category(c).startswith('P') else c for c in str(raw).upper())
     return ' '.join(value.split()) or None
 
 def normalise(field, raw):

@@ -78,3 +78,22 @@ def field_value(parsed, field):
             return value, 'unspecified'
         return value, state
     return item, 'missing' if item is None else 'unspecified'
+
+
+def extraction_ok(parsed):
+    from . import FIELDS
+    if not isinstance(parsed, dict) or not set(FIELDS) & set(parsed):
+        return False
+    scalar = (str, int, Decimal)
+    for field, item in parsed.items():
+        if field not in (*FIELDS, 'subtotal','tax','rounding','cash','change','cgst','sgst','igst','gstin'):
+            continue
+        if isinstance(item, dict):
+            if set(item) - {'value','state'} or 'value' not in item:
+                return False
+            if item.get('state') not in ('ok','missing','unclear'):
+                return False
+            item = item['value']
+        if item is not None and (not isinstance(item, scalar) or isinstance(item, bool)):
+            return False
+    return True

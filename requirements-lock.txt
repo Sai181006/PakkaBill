@@ -1,0 +1,10 @@
+# Exact CPU environment used for local verification. Editable project installed separately.
+Pillow==11.3.0
+PyYAML==6.0.3
+pytest==8.4.2
+setuptools==80.9.0
+colorama==0.4.6
+iniconfig==2.3.1
+packaging==26.4
+pluggy==1.7.0
+pygments==2.21.1

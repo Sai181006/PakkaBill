@@ -40,7 +40,7 @@ def test_invalid_dates(raw):
 def test_future_date_and_original():
     assert format_rule('date','27/12/2026',date(2026,12,26)) == 'fail'
     assert normalise('date','5-Dec-26').original == '5-Dec-26'
-    assert text('a,b.  c') == 'A B C'
+    assert text('a,b.  c') == 'AB C'
 
 @pytest.mark.parametrize('raw', [chr(96)*3+'json\n{"total":"1.00"}\n'+chr(96)*3,
     'hello {"total":"1.00"} thanks','{"total":{"value":"1.00","state":"ok"}}', '{"company":"A } B"}'])
@@ -180,3 +180,17 @@ def test_zero_accepted_and_document_cluster_bootstrap():
     assert ci['accepted_accuracy']['low']==ci['accepted_accuracy']['high']==1
     assert ci['accepted_accuracy']['valid_replicates'] < 1000
     assert summarise([])['coverage'] is None
+
+
+def test_risk_curve_preserves_hard_review_constraints():
+    from pakkabill.metrics import risk_coverage
+    rows=[
+        {'doc_id':'a','field':'total','value':'1','status':'review','score':0,'correct':False},
+        {'doc_id':'b','field':'total','value':'2','status':'accept','score':1,'correct':True}]
+    assert risk_coverage(rows)==[{'threshold':1,'coverage':.5,'silent_error_rate':0}]
+
+@pytest.mark.parametrize('raw', ['{"total":["1","2"]}', '{"total":{"value":"1","state":"approve"}}',
+    '{"company":{"state":"ok"}}', '{"date":true}'])
+def test_malformed_field_schema(raw):
+    from pakkabill.parse import extraction_ok
+    assert not extraction_ok(parse(raw).parsed)

@@ -1,0 +1,17 @@
+PakkaBill — hackathon development code, 2026.
+
+Patram: BharatGen, bharatgenai/Patram1.5-7B.
+https://huggingface.co/bharatgenai/Patram1.5-7B
+Community fallback (not yet used): kb231000/Patram1.5-7B-WSP-W8.
+Model licences and gated-access terms must be checked before distribution.
+No model weights are distributed here.
+
+Planned benchmark: ICDAR 2019 SROIE, hosted by jsdnrs/ICDAR2019-SROIE.
+https://huggingface.co/datasets/jsdnrs/ICDAR2019-SROIE
+Dataset credit: ICDAR 2019 Competition on Scanned Receipt OCR and Information Extraction.
+The supplied project specification identifies this dataset as CC BY 4.0.
+No SROIE images or derived SROIE images are committed. Future degraded images
+must credit their source and state that they were modified.
+
+Committed stress design images are generated from invented data by make_stress.py.
+System fonts are used for rendering but font files are not distributed.

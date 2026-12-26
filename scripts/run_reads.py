@@ -9,11 +9,12 @@ import random
 import re
 import time
 import traceback
+import sys
 import yaml
 from pakkabill import FIELDS
 from pakkabill.cache import ReadCache
 from pakkabill.prepare import prepare, image_sha, crop_band
-from pakkabill.parse import parse, json_safe, field_value
+from pakkabill.parse import parse, json_safe, field_value, extraction_ok
 from pakkabill.normalise import normalise
 from pakkabill.signals import build_signals
 from pakkabill.model import load_patram
@@ -100,7 +101,6 @@ def run_reads(manifest,model,output,split='dev',passes=('A','B'),limit=None,
                 record.update(raw_text='',parsed={},parse_ok=False,token_conf=None,latency_s=0.0,
                               new_tokens=None,error=None,error_kind=None,parse_error=None)
                 start=time.perf_counter()
-                completed_call=False
                 try:
                     if prep_error:
                         record['error']=prep_error
@@ -114,9 +114,9 @@ def run_reads(manifest,model,output,split='dev',passes=('A','B'),limit=None,
                         if secret and secret in raw:
                             raise RuntimeError('Secret detected in reader output; raw output withheld')
                         parsed=parse(raw)
-                        usable=parsed.parse_ok and bool(set(parsed.parsed)&set(FIELDS))
+                        usable=parsed.parse_ok and extraction_ok(parsed.parsed)
                         record.update(raw_text=raw,parsed=json_safe(parsed.parsed),parse_ok=usable,
-                            parse_error=parsed.error if not parsed.parse_ok else None if usable else 'No extraction fields',
+                            parse_error=parsed.error if not parsed.parse_ok else None if usable else 'Invalid extraction schema',
                             token_conf=result.get('token_conf'),new_tokens=result.get('new_tokens'))
                 except Exception as exc:
                     record['error']=safe_error()
@@ -124,7 +124,7 @@ def run_reads(manifest,model,output,split='dev',passes=('A','B'),limit=None,
                 finally:
                     # KeyboardInterrupt/SystemExit are unfinished calls, not saved successes.
                     # They propagate. Resume repeats only this unfinished call.
-                    completed_call = __import__('sys').exc_info()[0] is None
+                    completed_call = sys.exc_info()[0] is None
                     record['latency_s']=time.perf_counter()-start
                     if completed_call:
                         cache.append(record)  # flush + fsync after EVERY completed call, including failed attempts

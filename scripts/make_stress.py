@@ -21,7 +21,7 @@ COUNTS = {'sample':{'B':5,'C':4,'D':1,'E':5},
           'Minimal':{'A':5,'B':15,'C':5,'D':5,'E':5}}
 
 def font(size,style=0,hindi=False):
-    paths = ([Path('C:/Windows/Fonts/Nirmala.ttf'),
+    paths = ([Path('C:/Windows/Fonts/Nirmala.ttc'), Path('C:/Windows/Fonts/Nirmala.ttf'),
               Path('/usr/share/fonts/truetype/noto/NotoSansDevanagari-Regular.ttf')] if hindi else
              [Path('C:/Windows/Fonts')/['arial.ttf','times.ttf','consola.ttf','calibri.ttf','georgia.ttf'][style%5],
               Path('/usr/share/fonts/truetype/dejavu')/['DejaVuSans.ttf','DejaVuSerif.ttf','DejaVuSansMono.ttf'][style%3]])
@@ -90,7 +90,7 @@ def render_bill(item):
     y+=50
     hindi,hindi_name=font(24,hindi=True)
     if hindi and layout in (0,3):
-        draw.text((x,y),'बिल',fill='black',font=hindi)
+        draw.text((x,y),'कर',fill='black',font=hindi)
         y+=40
     for field in ('company','address','date'):
         value=item['labels'][field]
