@@ -1,8 +1,8 @@
 {
   "date_utc": "2026-12-26",
-  "implementation_commit": "44783453a386cbbd6fb77bb63b6a995706f21a7e",
+  "implementation_commit": "d0cdeceb69020b5e6a0487dd5cbdf1819a044fb1",
   "cpu_python": "3.12.12",
-  "pytest": "124 passed",
+  "pytest": "130 passed",
   "notebook_cells": "syntax compiled; not GPU executed",
   "model_gate": "ready for hosted Colab/Kaggle trial; GPU execution not measured",
   "model_quality": "not measured",
@@ -14,7 +14,7 @@
   "stress_design_sample_images": 15,
   "results_json_created": false,
   "prior_log_preserved": true,
-  "parent_log_sha256": "e983c3dc8aa88567ca1e494e2eb3d8c8ee87344f2f14f803842bae5de24c4c86",
+  "parent_log_sha256": "147127a7661cb2b4d31daf7327adf534d84f073eea9424cf05156e48d756517b",
   "unchanged_parent_markdown_sha256": {
     "01_IDEA.md": "cab58e23ba3bf9d5c21a35a5d44580789bef2856d1e53f7f98109c3cf88f7ff9",
     "02_RULES_AND_GUIDELINES.md": "52117c2a5d0c0baaf85e47756a43c8372ca4ab10e06334c11fd94eb32861b739",
@@ -38,5 +38,15 @@
     "Kaggle"
   ],
   "colab_default_option": "C",
-  "colab_report_path": "/content/pakkabill_gate/gate_report.json"
+  "colab_report_path": "/content/pakkabill_gate/gate_report.json",
+  "notebook_build": "colab-priority-v2",
+  "latest_user_report": {
+    "source": "user-pasted runtime diagnostics",
+    "gpu": "Tesla T4",
+    "visible_gpus": 1,
+    "total_bytes": 15637086208,
+    "stage": "dependencies/preflight",
+    "error": "Option A requires both visible Kaggle T4s",
+    "successful_model_loading": "not measured"
+  }
 }
