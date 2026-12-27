@@ -17,6 +17,7 @@ def fake_host(monkeypatch,host):
     monkeypatch.setattr(Path,'is_dir',lambda self:(host=='kaggle' and self==kaggle) or (host=='colab' and self==content))
     monkeypatch.delenv('COLAB_RELEASE_TAG',raising=False)
     monkeypatch.delenv('COLAB_BACKEND_VERSION',raising=False)
+    monkeypatch.delenv('KAGGLE_KERNEL_RUN_TYPE',raising=False)
     monkeypatch.setattr(importlib.util,'find_spec',lambda name:None)
     monkeypatch.delitem(sys.modules,'google.colab',raising=False)
     if host=='colab':
@@ -28,6 +29,17 @@ def test_host_detection(monkeypatch,host,provider):
     detector=detect_runtime if provider=='module' else gate_function('detect_runtime')
     fake_host(monkeypatch,host)
     assert detector()==host
+
+@pytest.mark.parametrize('provider',['module','notebook'])
+def test_running_kaggle_notebook_wins_over_inherited_colab_markers(monkeypatch,provider):
+    detector=detect_runtime if provider=='module' else gate_function('detect_runtime')
+    fake_host(monkeypatch,'colab')
+    monkeypatch.setattr(Path,'is_dir',lambda self:self in (Path('/kaggle'),Path('/content')))
+    monkeypatch.setenv('KAGGLE_KERNEL_RUN_TYPE','Batch')
+    assert detector()=='kaggle'
+    monkeypatch.setattr(Path,'is_dir',lambda self:False)
+    with pytest.raises(RuntimeError,match='never download weights'):
+        detector()  # the variable alone cannot enable a local PC
 
 def test_colab_package_without_host_directory_cannot_enable_local_weights(monkeypatch):
     fake_host(monkeypatch,'local')

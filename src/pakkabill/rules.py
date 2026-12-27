@@ -7,6 +7,8 @@ PASS = 'pass'
 FAIL = 'fail'
 NA = 'not_applicable'
 TOLERANCE = Decimal('0.05')
+# Cash rounding moves a bill by less than one unit. Larger values are another line misread as rounding.
+MAX_ROUNDING = Decimal('1.00')
 
 def _get(values, name):
     return normalise(name, values.get(name)).value
@@ -19,14 +21,21 @@ def maths(values):
         return NA
     if tax is None:
         return NA
-    rounding = rounding if rounding is not None else Decimal('0.00')
-    return PASS if abs(subtotal + tax + rounding - total) <= TOLERANCE else FAIL
+    if rounding is None or abs(rounding) >= MAX_ROUNDING:
+        rounding = Decimal('0.00')
+    if abs(subtotal + tax + rounding - total) <= TOLERANCE:
+        return PASS
+    # Tax already inside the subtotal, with a rounding line: the sum proves nothing.
+    if abs(subtotal + rounding - total) <= TOLERANCE:
+        return NA
+    return FAIL
 
 def cash_math(values):
     cash, change, total = (_get(values,k) for k in ('cash','change','total'))
     if any(v is None for v in (cash,change,total)):
         return NA
-    return PASS if abs(cash - change - total) <= TOLERANCE else FAIL
+    # Some tills print cash or change as negative amounts.
+    return PASS if abs(abs(cash) - abs(change) - total) <= TOLERANCE else FAIL
 
 def format_rule(field, value, as_of=date(2026,12,26)):
     if value is None or value == '':

@@ -1,4 +1,4 @@
-"""Official call adapter; CPU import is safe and production loading awaits gate evidence."""
+"""Official call adapter and the gate-verified production loader; CPU import is safe."""
 
 def detect_runtime():
     """Allow hosted Kaggle/Colab only; never infer Colab from a local package alone."""
@@ -6,6 +6,10 @@ def detect_runtime():
     import importlib.util
     import os
     import sys
+    # Kaggle's image is built on Colab's, so Colab markers can exist there too.
+    # Only a running Kaggle notebook sets this variable.
+    if os.environ.get("KAGGLE_KERNEL_RUN_TYPE") and Path("/kaggle").is_dir():
+        return "kaggle"
     # A Kaggle-named folder can be left behind by code running inside Colab.
     # Host-specific Colab markers take priority over that directory's existence.
     if Path("/content").is_dir():
@@ -100,11 +104,98 @@ def generate_official(model, processor, torch, image, prompt, max_new_tokens=768
         result["field_confidence_status"] = "not measured: field alignment not implemented"
     return result
 
-def load_patram(config):
-    """Finish only after a successful Kaggle gate_report.json identifies the working load.
+class ScoreRecorder:
+    """Pass calls through to Patram, asking for scores, so generate_official stays exactly as supplied."""
+    def __init__(self, model):
+        self.model, self.device = model, model.device
 
-    The official invocation is now known and implemented above. The production
-    loader still must use the option/revision/environment actually validated by
-    the user on Kaggle or Colab. It must never download weights on the local PC.
+    def generate(self, **kwargs):
+        self.prompt_length = kwargs['input_ids'].shape[1]
+        self.output = self.model.generate(**kwargs, return_dict_in_generate=True, output_scores=True)
+        return self.output.sequences
+
+
+def token_table(recorder, tokenizer, torch, raw_text):
+    """Rows for confidence.py: text position, probability, and what Patram nearly wrote instead."""
+    ids = recorder.output.sequences[0, recorder.prompt_length:].tolist()
+    if len(recorder.output.scores) != len(ids):
+        raise ValueError('Score-step count differs from generated-token count')
+    logs = torch.log_softmax(torch.stack([step[0] for step in recorder.output.scores]).float(), dim=-1)
+    best, choice = logs.topk(2, dim=-1)
+    best, choice = best.tolist(), choice.tolist()
+    chosen = logs[torch.arange(len(ids)), torch.tensor(ids)].tolist()
+    decode = lambda part: tokenizer.decode(part, skip_special_tokens=True, clean_up_tokenization_spaces=False)
+    full = decode(ids)
+    lead = len(full) - len(full.lstrip())
+    rows = []
+    for i, token in enumerate(ids):
+        other = 1 if choice[i][0] == token else 0
+        rows.append([max(0, len(decode(ids[:i + 1])) - lead), round(chosen[i], 5),
+                     decode([choice[i][other]]), round(max(best[i][other], -99.0), 5)])
+    # A mismatch is saved, not fatal: the rows can still be aligned later from this text.
+    return rows, None if full.strip() == raw_text else 'decoded text differs: ' + full
+
+
+class PatramReader:
+    """Callable reader used by run_reads. Also returns token probabilities for field confidence."""
+    synthetic = False
+
+    def __init__(self, model, processor, torch, settings, metadata):
+        self.model, self.processor, self.torch = model, processor, torch
+        self.model_id = settings['id']
+        self.revision = settings['revision']
+        self.quantisation = settings['quantisation']
+        self.max_new_tokens = settings['max_new_tokens']
+        self.metadata = metadata
+
+    def __call__(self, image, prompt):
+        recorder = ScoreRecorder(self.model)
+        result = generate_official(recorder, self.processor, self.torch, image, prompt,
+                                   max_new_tokens=self.max_new_tokens)
+        result.update(tokens=None, token_error=None)
+        try:
+            result['tokens'], result['token_error'] = token_table(recorder, self.processor.tokenizer, self.torch, result['raw_text'])
+        except Exception as exc:  # keep the reading; the missing scores are recorded and counted
+            result['token_error'] = f'{type(exc).__name__}: {exc}'
+        return result
+
+    def release_memory(self):
+        self.torch.cuda.empty_cache()
+
+
+def load_patram(config):
+    """Load the setup measured by the passing Colab gate: option C on one hosted GPU.
+
+    Other options are refused because no gate has measured them. Vision layers stay
+    out of 4-bit: Patram casts pixels to patch_embedding.weight.dtype, and a 4-bit
+    weight is uint8, which would erase the image without raising an error.
     """
-    raise NotImplementedError("Run 01_model_gate.ipynb on Kaggle or Colab and return gate_report.json before completing the production loader.")
+    import os
+    import re
+    settings = config.get('model') or {}
+    if settings.get('option') != 'C' or settings.get('quantisation') != 'bitsandbytes-4bit':
+        raise ValueError('Only gate-verified option C (bitsandbytes-4bit) can be loaded')
+    if settings.get('id') != 'bharatgenai/Patram1.5-7B':
+        raise ValueError('Model ID differs from the gate')
+    if not re.fullmatch(r'[a-f0-9]{40}', str(settings.get('revision'))):
+        raise ValueError('An exact model revision is required')
+    runtime = detect_runtime()  # refuses the local PC before anything is imported or downloaded
+    load_hf_token(runtime)
+    import torch
+    import transformers
+    from transformers import AutoModelForImageTextToText, AutoProcessor, BitsAndBytesConfig
+    if not torch.cuda.is_available():
+        raise RuntimeError('No CUDA GPU is available. Select a GPU runtime and reconnect.')
+    shared = {'revision': settings['revision'], 'trust_remote_code': True, 'token': os.environ['HF_TOKEN']}
+    processor = AutoProcessor.from_pretrained(settings['id'], **shared)
+    model = AutoModelForImageTextToText.from_pretrained(
+        settings['id'], torch_dtype=torch.float16, device_map={'': 0},
+        quantization_config=BitsAndBytesConfig(
+            load_in_4bit=True, bnb_4bit_compute_dtype=torch.float16,
+            llm_int8_skip_modules=['vision_tower', 'adapter', 'lm_head']), **shared).eval()
+    image_layers = [m.weight for n, m in model.named_modules() if n.endswith('patch_embedding')]
+    if not image_layers or not all(w.is_floating_point() for w in image_layers):
+        raise RuntimeError('Patram image layer is not floating point; images would be erased')
+    metadata = {'runtime': runtime, 'gpu': torch.cuda.get_device_name(0), 'torch': torch.__version__,
+                'transformers': transformers.__version__, 'dtype': 'float16'}
+    return PatramReader(model, processor, torch, settings, metadata)

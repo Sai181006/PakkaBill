@@ -31,3 +31,7 @@ data/stress/A0/
 # Gate reports embed benchmark train images and stay local.
 gate_report*.json
 pakkabill_gate/
+
+# Contact sheets of the SROIE-derived groups contain receipt images too.
+data/stress/**/contact_A.png
+data/stress/**/contact_A0.png

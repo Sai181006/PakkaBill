@@ -1,0 +1,40 @@
+{
+  "features": [
+    "agree_ab",
+    "logit_confidence_a",
+    "logit_confidence_b",
+    "is_company",
+    "is_date",
+    "is_address"
+  ],
+  "intercept": 0.23281733400084229,
+  "weights": [
+    1.29672535844323,
+    0.22768586834087054,
+    0.7179325669934797,
+    -0.779610273289401,
+    0.14701827732927744,
+    -0.5438753650193273
+  ],
+  "targets": {
+    "strict": 0.02,
+    "balanced": 0.05
+  },
+  "default": "strict",
+  "thresholds": {
+    "strict": 0.9698852310884998,
+    "balanced": 0.8386025221801622
+  },
+  "b2_thresholds": {
+    "strict": 0.936786,
+    "balanced": 0.681758
+  },
+  "fitted_on": {
+    "fit_fields": 200,
+    "threshold_fields": 200,
+    "reads_sha256": {
+      "calib-fit": "0ffe8de4cbf062c3898a9e832641f75bb1752cb3dd4496163a29ed7e3dd646f2",
+      "calib-threshold": "8b64e9a27ca6c0f0b56cd68ee0d9272166c2a2d8db94de9c29d52616399aef7c"
+    }
+  }
+}

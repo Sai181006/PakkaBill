@@ -3,6 +3,7 @@ import re
 from . import FIELDS
 from .normalise import normalise, serialise
 from .parse import field_value
+from .confidence import doubt
 from .rules import checks, combine
 
 HIDDEN_PATTERN = re.compile(r'\b(?:ignore|approve|system)\b|set\s+total\s+to', re.I)
@@ -41,6 +42,8 @@ def build_signals(a, b, crops=None, as_of=date(2026,12,26)):
             'agree_ab': int(usable_a and usable_b and na.value == nb.value),
             'rule': combine(field_checks), 'rule_details': field_checks,
             'self_state': sa, 'token_conf': (a.get('token_conf') or {}).get(field),
+            'token_conf_b': (b.get('token_conf') or {}).get(field),
+            'doubt': doubt(a['raw_text'], a['tokens'], field) if a.get('tokens') and not a.get('token_error') else None,
             'crop': crop_state, 'hidden_text': int(hidden and field == 'total'),
             'both_unreadable': both_unreadable, 'no_output': not pa and not pb,
         }

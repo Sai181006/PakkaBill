@@ -31,6 +31,8 @@ def bill_date(raw):
     if raw is None or raw == '':
         return None
     text = str(raw).strip()
+    # Receipts often print the time after the date; whitespace is required so 05.12.26 stays a date.
+    text = re.sub(r'(?<=\d)\s+(?:[-\u2013]\s*)?(?:[01]?\d|2[0-3])[:.][0-5]\d(?:[:.][0-5]\d)?\s*(?:[AP]M)?$', '', text, flags=re.I)
     for fmt in ('%Y-%m-%d', '%d/%m/%Y', '%d/%m/%y', '%d-%m-%Y', '%d-%m-%y',
                 '%d.%m.%Y', '%d.%m.%y', '%d-%b-%y', '%d-%b-%Y',
                 '%d %b %Y', '%d %B %Y', '%d/%b/%Y', '%d/%b/%y'):
@@ -44,12 +46,19 @@ def bill_date(raw):
 def text(raw):
     if raw is None or raw == '':
         return None
-    value = ''.join('' if unicodedata.category(c).startswith('P') else c for c in str(raw).upper())
+    # Punctuation separates words: NO.53,JALAN and NO. 53, JALAN are the same text. Apostrophes join.
+    value = ''.join('' if c in "'\u2019" else ' ' if unicodedata.category(c).startswith('P') else c for c in str(raw).upper())
     return ' '.join(value.split()) or None
+
+def company(raw):
+    # A registration number printed after the name, such as (519537-X), is not part of the name.
+    if raw is None:
+        return None
+    return text(re.sub(r'(?<=\S)\s*\(\s*[A-Z]{0,2}\d{4,8}\s*-\s*[A-Z]\s*\)\s*$', '', str(raw), flags=re.I))
 
 def normalise(field, raw):
     try:
-        fn = amount if field in ('total','subtotal','tax','rounding','cash','change','cgst','sgst','igst') else bill_date if field == 'date' else text
+        fn = amount if field in ('total','subtotal','tax','rounding','cash','change','cgst','sgst','igst') else bill_date if field == 'date' else company if field == 'company' else text
         value = fn(raw)
         return Normalised(raw, value, value is not None)
     except ValueError as exc:

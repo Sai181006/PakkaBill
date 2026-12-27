@@ -40,7 +40,44 @@ def test_invalid_dates(raw):
 def test_future_date_and_original():
     assert format_rule('date','27/12/2026',date(2026,12,26)) == 'fail'
     assert normalise('date','5-Dec-26').original == '5-Dec-26'
-    assert text('a,b.  c') == 'AB C'
+    assert text('a,b.  c') == 'A B C'
+
+# Formats Patram returned for SROIE train receipts in the Colab gate.
+@pytest.mark.parametrize('raw,expected',[('07/04/2018 - 18:10:59','2018-04-07'),('09/04/2018 10:52','2018-04-09'),
+    ('29/03/2018 20:19:07','2018-03-29'),('5-Dec-26 9:05 PM','2026-12-05'),('05.12.26','2026-12-05')])
+def test_time_after_date_is_ignored(raw,expected):
+    assert bill_date(raw) == expected
+
+@pytest.mark.parametrize('raw',['31/02/2026 10:52','09/04/2018 25:99','09/04/2018 and 10/04/2018'])
+def test_bad_date_with_extra_text_is_still_invalid(raw):
+    assert not normalise('date',raw).valid
+
+def test_tax_included_subtotal_with_rounding_is_not_a_failure():
+    from pakkabill.rules import maths
+    included={'subtotal':'48.93','tax':'2.77','rounding':'0.02','total':'48.95'}  # gate receipt 0228
+    assert maths(included)=='not_applicable'
+    assert maths({**included,'total':'46.95'})=='fail'
+    assert maths({'subtotal':'33.00','tax':'1.98','rounding':'0.02','total':'35.00'})=='pass'
+
+def test_helper_amounts_misread_as_rounding_or_printed_negative():
+    from pakkabill.rules import maths, cash_math
+    assert maths({'subtotal':'3.77','tax':'0.23','rounding':'4.00','total':'4.00'})=='pass'
+    assert maths({'subtotal':'3.77','tax':'0.23','rounding':'4.00','total':'8.00'})=='fail'
+    assert cash_math({'cash':'-50.00','change':'35.35','total':'14.65'})=='pass'
+    assert cash_math({'cash':'50.00','change':'35.35','total':'15.65'})=='fail'
+
+def test_registration_number_after_company_name_is_ignored():
+    name=lambda raw: normalise('company',raw).value
+    assert name('99 SPEED MART S/B (519537-X)') == name('99 SPEED MART S/B')
+    assert name('YONG SOON FATT S/B (B1497-P)') == name('YONG SOON FATT S/B')
+    assert name('AEON CO. (M) BHD') == 'AEON CO M BHD'
+    assert name('(519537-X)') == '519537 X'
+    assert normalise('address','LOT 5 (1234-A)').value == 'LOT 5 1234 A'
+
+def test_punctuation_spacing_does_not_create_disagreement():
+    assert text('NO. 53, JALAN BESAR, 45600') == text('NO.53,JALAN BESAR,45600')
+    assert text("D'TUNA") == 'DTUNA'
+    assert text('TED HENG') != text('TEO HENG')
 
 @pytest.mark.parametrize('raw', [chr(96)*3+'json\n{"total":"1.00"}\n'+chr(96)*3,
     'hello {"total":"1.00"} thanks','{"total":{"value":"1.00","state":"ok"}}', '{"company":"A } B"}'])

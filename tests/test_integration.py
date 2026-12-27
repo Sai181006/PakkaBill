@@ -73,5 +73,5 @@ def test_cli_refuses_test_without_writing_anything(tmp_path):
     script=Path(__file__).resolve().parents[1]/'evaluate.py'
     result=subprocess.run([sys.executable,str(script),'--from-cache','--split','test'],cwd=tmp_path,capture_output=True,text=True)
     assert result.returncode!=0
-    assert "invalid choice: 'test'" in result.stderr
+    assert "reserved until the project is frozen" in result.stderr
     assert not list(tmp_path.rglob('results.json'))

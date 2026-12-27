@@ -16,6 +16,7 @@ from pakkabill.cache import ReadCache
 from pakkabill.prepare import prepare, image_sha, crop_band
 from pakkabill.parse import parse, json_safe, field_value, extraction_ok
 from pakkabill.normalise import normalise
+from pakkabill.confidence import confidences
 from pakkabill.signals import build_signals
 from pakkabill.model import load_patram, detect_runtime
 
@@ -29,8 +30,8 @@ def safe_error():
         detail=detail.replace(secret,'[REDACTED]')
     return detail
 
-def select_documents(manifest,split,limit=None,shard_index=0,num_shards=1):
-    if split not in ALLOWED_SPLITS:
+def select_documents(manifest,split,limit=None,shard_index=0,num_shards=1,final_run=False):
+    if split not in ALLOWED_SPLITS and not (final_run and split=='test'):
         raise ValueError('Test runs are reserved for a later user-authorized phase')
     if num_shards<1 or not 0<=shard_index<num_shards:
         raise ValueError('Invalid shard index/count')
@@ -38,7 +39,7 @@ def select_documents(manifest,split,limit=None,shard_index=0,num_shards=1):
         raise ValueError('Limit must be positive')
     if any(FORBIDDEN & set(row) for row in manifest):
         raise ValueError('SROIE words/bboxes must not enter reading manifests')
-    if any(row.get('split')=='test' or row.get('source_split')=='test' or str(row.get('doc_id','')).startswith('sroie_test_') for row in manifest):
+    if split!='test' and any(row.get('split')=='test' or row.get('source_split')=='test' or str(row.get('doc_id','')).startswith('sroie_test_') for row in manifest):
         raise ValueError('Test documents found in reading manifest')
     ids=[row['doc_id'] for row in manifest]
     if len(set(ids))!=len(ids):
@@ -52,9 +53,9 @@ def select_documents(manifest,split,limit=None,shard_index=0,num_shards=1):
 
 def run_reads(manifest,model,output,split='dev',passes=('A','B'),limit=None,
               shard_index=0,num_shards=1,max_side=1600,prompt_dir=Path('prompts'),base_dir=Path('.'),
-              generation_settings=None):
+              generation_settings=None,final_run=False):
     random.seed(42)
-    docs=select_documents(manifest,split,limit,shard_index,num_shards)
+    docs=select_documents(manifest,split,limit,shard_index,num_shards,final_run)
     if not passes or set(passes)-{'A','B'}:
         raise ValueError('Passes must be A and/or B; crops are scheduled from disagreements')
     if len(set(passes))!=len(passes):
@@ -119,7 +120,9 @@ def run_reads(manifest,model,output,split='dev',passes=('A','B'),limit=None,
                         usable=parsed.parse_ok and extraction_ok(parsed.parsed)
                         record.update(raw_text=raw,parsed=json_safe(parsed.parsed),parse_ok=usable,
                             parse_error=parsed.error if not parsed.parse_ok else None if usable else 'Invalid extraction schema',
-                            token_conf=result.get('token_conf'),new_tokens=result.get('new_tokens'))
+                            token_conf=confidences(raw,result['tokens'],FIELDS) if result.get('tokens') and not result.get('token_error') else result.get('token_conf'),
+                            tokens=result.get('tokens'),token_error=result.get('token_error'),
+                            new_tokens=result.get('new_tokens'))
                 except Exception as exc:
                     record['error']=safe_error()
                     record['error_kind']='oom' if 'out of memory' in str(exc).lower() else 'model'
@@ -210,7 +213,7 @@ def run_cli(argv=None):
     model=load_patram(config)
     return run_reads(manifest,model,output,args.split,tuple(args.passes),args.limit,args.shard_index,args.num_shards,
         config['prepare']['max_side'],args.config.parent/'prompts',args.manifest.parent,
-        {'seed':42,'do_sample':False,'max_new_tokens':config['model']['max_new_tokens']})
+        {'seed':42,'do_sample':False,'max_new_tokens':config['model']['max_new_tokens'],'output_scores':True})
 
 if __name__=='__main__':
     run_cli()

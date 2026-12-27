@@ -186,9 +186,16 @@ def test_loader_options_pin_revision_and_keep_float16(monkeypatch,option):
     assert kwargs['torch_dtype']==Torch.float16
     assert kwargs['device_map']==('auto' if option=='A' else {'':0})
     if option=='C':
-        assert kwargs['quantization_config'].kwargs=={'load_in_4bit':True,'bnb_4bit_compute_dtype':Torch.float16}
+        # Patram casts pixels to patch_embedding.weight.dtype; a 4-bit weight there is uint8.
+        assert kwargs['quantization_config'].kwargs=={'load_in_4bit':True,'bnb_4bit_compute_dtype':Torch.float16,
+            'llm_int8_skip_modules':['vision_tower','adapter','lm_head']}
     else:
         assert 'quantization_config' not in kwargs
+
+def test_missing_gpu_is_reported_before_nvidia_smi():
+    nb=json.loads(NOTEBOOK.read_text(encoding='utf-8'))
+    source=next(''.join(c['source']) for c in nb['cells'] if 'report_stage("dependencies")' in ''.join(c['source']))
+    assert source.index('if not torch.cuda.is_available()')<source.index('["nvidia-smi"]')
 
 def test_community_review_and_mutable_revision_refused_before_loading(monkeypatch):
     loader,log,scope=fake_loader_scope(monkeypatch,False)
@@ -199,10 +206,45 @@ def test_community_review_and_mutable_revision_refused_before_loading(monkeypatc
         loader('A',scope['MODELS']['A'],'main')
     assert not log
 
-def test_production_loader_still_waits_for_successful_gate():
-    with pytest.raises(NotImplementedError,match='gate_report.json'):
-        load_patram({})
+CONFIG={'model':{'id':'bharatgenai/Patram1.5-7B','revision':'a'*40,'option':'C','quantisation':'bitsandbytes-4bit','max_new_tokens':768}}
+
+@pytest.mark.parametrize('change',[{'option':'A'},{'quantisation':'none'},{'revision':'main'},{'revision':None},{'id':'other/model'}])
+def test_production_loader_accepts_only_the_gate_verified_setup(change):
+    with pytest.raises(ValueError):
+        load_patram({'model':{**CONFIG['model'],**change}})
     assert 'torch' not in sys.modules
+
+def test_production_loader_refuses_local_pc(monkeypatch):
+    monkeypatch.setattr(Path,'is_dir',lambda self:False)
+    with pytest.raises(RuntimeError,match='never download weights'):
+        load_patram(CONFIG)
+    assert 'torch' not in sys.modules
+
+@pytest.mark.parametrize('floating',[True,False])
+def test_production_loader_matches_gate_and_blocks_erased_images(monkeypatch,floating):
+    log=[]
+    class Loaded:
+        def eval(self): return self
+        def named_modules(self):
+            yield 'model.vision_tower.patch_embedding',SimpleNamespace(weight=SimpleNamespace(is_floating_point=lambda:floating))
+    torch=SimpleNamespace(float16='f16',__version__='synthetic',
+        cuda=SimpleNamespace(is_available=lambda:True,get_device_name=lambda i:'SYNTHETIC',empty_cache=lambda:None))
+    fake=SimpleNamespace(__version__='synthetic',BitsAndBytesConfig=lambda **k:k,
+        AutoProcessor=SimpleNamespace(from_pretrained=lambda *a,**k:'processor'),
+        AutoModelForImageTextToText=SimpleNamespace(from_pretrained=lambda *a,**k:log.append(k) or Loaded()))
+    monkeypatch.setitem(sys.modules,'torch',torch)
+    monkeypatch.setitem(sys.modules,'transformers',fake)
+    monkeypatch.setattr('pakkabill.model.detect_runtime',lambda:'colab')
+    monkeypatch.setenv('HF_TOKEN','synthetic-test-secret')
+    if not floating:
+        with pytest.raises(RuntimeError,match='erased'):
+            load_patram(CONFIG)
+        return
+    reader=load_patram(CONFIG)
+    assert reader.synthetic is False and reader.revision=='a'*40
+    assert log[0]['revision']=='a'*40 and log[0]['torch_dtype']=='f16' and log[0]['device_map']=={'':0}
+    assert log[0]['quantization_config']['llm_int8_skip_modules']==['vision_tower','adapter','lm_head']
+    assert 'synthetic-test-secret' not in json.dumps(reader.metadata)
 
 
 def test_nonfinite_token_scores_fail_instead_of_creating_invalid_report_json():

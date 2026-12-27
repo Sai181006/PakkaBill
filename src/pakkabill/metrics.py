@@ -77,3 +77,19 @@ def risk_coverage(rows):
         points.append({'threshold':threshold,'coverage':_ratio(len(chosen),len(rows)),
                        'silent_error_rate':_ratio(sum(not r['correct'] for r in chosen),len(chosen))})
     return points
+
+def full_curve(rows):
+    """Error against coverage if the threshold were moved, using scores of every field with a value."""
+    ranked = [r for r in rows if r.get('value') is not None and r.get('score') is not None and r['score'] > 0]
+    ranked.sort(key=lambda r: -r['score'])
+    points, wrong = [], 0
+    for i, row in enumerate(ranked):
+        wrong += not row['correct']
+        if i + 1 == len(ranked) or ranked[i + 1]['score'] != row['score']:
+            points.append({'threshold': row['score'], 'coverage': (i + 1) / len(rows), 'silent_error_rate': wrong / (i + 1)})
+    return points
+
+def at_coverage(points, coverage):
+    """Closest point that accepts at least this share, so methods are compared doing the same amount of work."""
+    enough = [p for p in points if p['coverage'] >= coverage]
+    return min(enough, key=lambda p: p['coverage']) if enough else None

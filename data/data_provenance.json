@@ -1,0 +1,73 @@
+{
+  "dataset": "jsdnrs/ICDAR2019-SROIE",
+  "revision": "bffe40c26759f3376ec2b3ae9031dbba54cd587c",
+  "licence": "CC BY 4.0",
+  "size": "Reduced",
+  "gate_receipts_checked_by_user": true,
+  "duplicates_dropped": [
+    {
+      "dropped": "sroie_test_0012",
+      "same_image_as": "sroie_test_0009"
+    },
+    {
+      "dropped": "sroie_test_0076",
+      "same_image_as": "sroie_test_0075"
+    },
+    {
+      "dropped": "sroie_test_0358",
+      "same_image_as": "sroie_test_0036"
+    },
+    {
+      "dropped": "sroie_train_0015",
+      "same_image_as": "sroie_train_0012"
+    },
+    {
+      "dropped": "sroie_train_0018",
+      "same_image_as": "sroie_train_0016"
+    },
+    {
+      "dropped": "sroie_train_0073",
+      "same_image_as": "sroie_test_0359"
+    },
+    {
+      "dropped": "sroie_train_0080",
+      "same_image_as": "sroie_test_0360"
+    },
+    {
+      "dropped": "sroie_train_0223",
+      "same_image_as": "sroie_test_0356"
+    },
+    {
+      "dropped": "sroie_train_0224",
+      "same_image_as": "sroie_test_0357"
+    },
+    {
+      "dropped": "sroie_train_0234",
+      "same_image_as": "sroie_test_0155"
+    },
+    {
+      "dropped": "sroie_train_0238",
+      "same_image_as": "sroie_test_0152"
+    },
+    {
+      "dropped": "sroie_train_0240",
+      "same_image_as": "sroie_test_0153"
+    },
+    {
+      "dropped": "sroie_train_0452",
+      "same_image_as": "sroie_train_0277"
+    },
+    {
+      "dropped": "sroie_train_0453",
+      "same_image_as": "sroie_test_0180"
+    },
+    {
+      "dropped": "sroie_train_0624",
+      "same_image_as": "sroie_train_0074"
+    },
+    {
+      "dropped": "sroie_train_0625",
+      "same_image_as": "sroie_train_0076"
+    }
+  ]
+}

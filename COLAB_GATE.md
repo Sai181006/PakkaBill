@@ -45,7 +45,7 @@ Official references:
 The earlier detector could mistake Colab for Kaggle when /kaggle also existed.
 The corrected notebook checks hosted Colab markers first. Re-upload the updated
 01_model_gate.ipynb and restart the session before running from the first cell.
-The first cell must print: Gate build: colab-priority-v2 | runtime: colab | option: C.
+The first cell must print: Gate build: colab-gpu-v3 | runtime: colab | option: C.
 The report path must be /content/pakkabill_gate/gate_report.json.
 Preserve any earlier failed report before restarting if you need its diagnostics.
 Do not remove the two-GPU check; it still applies to Kaggle option A.
