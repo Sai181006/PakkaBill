@@ -31,6 +31,13 @@ Two-page write-up: [docs/PakkaBill_writeup.pdf](docs/PakkaBill_writeup.pdf)
 Download the repository and open `demo/index.html` in a browser, then press **Play the story** and use the arrow keys. It replays Patram's saved answers with the frozen rules; no model runs.
 Benchmark receipts appear without their pictures there. To rebuild it: `python -m scripts.build_demo`.
 
+## Get a spreadsheet
+
+    python -m scripts.export_csv --reads results/reads/challenge.jsonl --output bills.csv
+
+One row per field: value, status, what Patram read and the reason. A field that still needs a person has an empty value,
+so an unchecked number cannot be copied by mistake. The demo has the same thing under **Download spreadsheet**.
+
 ## Check our numbers (no GPU, about a minute)
 
 Needs Git and Python 3.11 or newer. Use `git clone`, not a zip download: the check needs the `freeze-v1` tag.
