@@ -24,6 +24,8 @@ Neither mode accepted a wrong date or a wrong total. In balanced mode 75 of the 
 Stress set (110 degraded and invented bills): strict accepted 287 of 440 fields, 4 wrong (1.4%).
 Cost: 2.2 Patram calls and about 24 seconds per bill on one T4 GPU.
 
+**[Watch the video (under 3 minutes)](docs/PakkaBill_video.mp4)**. Receipts shown: SROIE, CC BY 4.0; the others are invented.
+
 Two-page write-up: [docs/PakkaBill_writeup.pdf](docs/PakkaBill_writeup.pdf)
 
 ## See it
@@ -96,5 +98,5 @@ it is not a 33% chance that the field is right.
 ## Credits
 
 Model: BharatGen, [Patram1.5-7B](https://huggingface.co/bharatgenai/Patram1.5-7B). Weights are not included.
-Benchmark: ICDAR 2019 SROIE, from [jsdnrs/ICDAR2019-SROIE](https://huggingface.co/datasets/jsdnrs/ICDAR2019-SROIE), CC BY 4.0. Its images are not included.
+Benchmark: ICDAR 2019 SROIE, from [jsdnrs/ICDAR2019-SROIE](https://huggingface.co/datasets/jsdnrs/ICDAR2019-SROIE), CC BY 4.0. Its image files are not included; a few receipts appear in the video.
 Code: Apache-2.0. AI assistants were used for code, testing, research and drafting. See [NOTICE](NOTICE).
