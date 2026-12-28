@@ -1,2 +1,4 @@
 # Preserve the supplied authority byte-for-byte on Windows and Linux.
 references/patram/hf_examples.py -text
+# Published evidence keeps its exact bytes, so recorded hashes stay valid.
+results/** -text

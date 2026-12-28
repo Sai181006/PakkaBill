@@ -1,6 +1,7 @@
 """Synthetic tests only; no benchmark measurements or results files are produced."""
 from pathlib import Path
 import json
+import os
 import subprocess
 import sys
 import pytest
@@ -70,8 +71,14 @@ def test_notebook_cells_compile_and_have_no_outputs():
     assert 'split="train"' in code
 
 def test_cli_refuses_test_without_writing_anything(tmp_path):
-    script=Path(__file__).resolve().parents[1]/'evaluate.py'
-    result=subprocess.run([sys.executable,str(script),'--from-cache','--split','test'],cwd=tmp_path,capture_output=True,text=True)
-    assert result.returncode!=0
+    # A copy without the freeze tag: the real repository has carried freeze-v1 since 27 December 2026.
+    root=Path(__file__).resolve().parents[1]
+    script=tmp_path/'evaluate.py'
+    script.write_bytes((root/'evaluate.py').read_bytes())
+    env={**os.environ,'PYTHONPATH':str(root/'src')}
+    for mode in ('--from-cache','--verify'):
+        result=subprocess.run([sys.executable,str(script),mode,'--split','test'],cwd=tmp_path,capture_output=True,text=True,env=env)
+        assert result.returncode!=0
+    result=subprocess.run([sys.executable,str(script),'--from-cache','--split','test'],cwd=tmp_path,capture_output=True,text=True,env=env)
     assert "reserved until the project is frozen" in result.stderr
     assert not list(tmp_path.rglob('results.json'))

@@ -2,6 +2,9 @@
 
 The test split runs only after the project is frozen: the Git tag freeze-v1 must exist and the
 prompts, rules, scorer and settings must be unchanged since that tag. There is no override.
+
+Judges: python evaluate.py --verify
+recomputes every published number from the saved readings in results/ and writes nothing.
 """
 from pathlib import Path
 from collections import defaultdict
@@ -9,6 +12,8 @@ from datetime import date
 import argparse
 import hashlib
 import json
+import math
+import random
 import subprocess
 import sys
 from pakkabill import FIELDS
@@ -18,7 +23,7 @@ from pakkabill.signals import build_signals
 from pakkabill.parse import parse, field_value, json_safe, extraction_ok
 from pakkabill.normalise import normalise, serialise
 from pakkabill.metrics import correct, summarise, intervals, address_similarity, risk_coverage, full_curve, at_coverage
-from pakkabill.score import load_scorer
+from pakkabill.score import features, load_scorer
 
 ALLOWED_SPLITS=('dev','calib-fit','calib-threshold','stress-source','stress')
 REQUIRED=('doc_id','split','condition','pass','model_id','revision','quantisation','prompt_id',
@@ -28,6 +33,10 @@ REQUIRED=('doc_id','split','condition','pass','model_id','revision','quantisatio
 METHODS=('B0','B1','B2','B2_balanced','hand_set','ours','ours_balanced')
 FREEZE_TAG='freeze-v1'
 FROZEN_PATHS=('src','prompts','config.yaml')
+# Published set -> split name stored in its rows. The challenge set was made after the freeze and is read as stress.
+PUBLISHED={'test':'test','stress':'stress','challenge':'stress'}
+RESULTS=Path('results')
+AB_PATH=Path('baselines/ab_confidence.json')   # comparison added after the freeze; never used for decisions
 
 def frozen(root=Path(__file__).resolve().parent):
     """True only if the freeze tag exists and everything that affects decisions still matches it."""
@@ -111,9 +120,50 @@ def score_methods(doc_id,a,b,truth,crops=None,as_of=date(2026,12,26),scorer=None
                 address_similarity=address_similarity(row['value'],expected) if row['field']=='address' else None)
     return methods
 
+def ab_probability(field,signals,model):
+    """Score from the confidence of both readings alone: no agreement, no checks."""
+    x=features(field,signals)
+    if x is None or signals['value'] is None:
+        return None
+    return 1/(1+math.exp(-(model['intercept']+sum(w*v for w,v in zip(model['weights'],x[1:])))))
+
+def ab_decisions(rows,model,point):
+    """The same values as PakkaBill, accepted on confidence alone."""
+    result=[]
+    for row in rows:
+        p=ab_probability(row['field'],row['signals'],model)
+        cut=model['thresholds'][point]
+        status='abstain' if row['signals']['both_unreadable'] else 'accept' if p is not None and cut is not None and p>=cut else 'review'
+        result.append({**row,'status':status,'score':p or 0.0})
+    return result
+
+def paired_difference(ours,other,repeats=2000,seed=42):
+    """95% range of (our error rate - the other's), resampling whole documents."""
+    groups=defaultdict(lambda:[0,0,0,0])
+    for offset,rows in ((0,ours),(2,other)):
+        for r in rows:
+            g=groups[r.get('cluster',r['doc_id'])]
+            if r['status']=='accept':
+                g[offset]+=1
+                g[offset+1]+=not r['correct']
+    ids=sorted(groups)
+    rng=random.Random(seed)
+    values=[]
+    for _ in range(repeats):
+        n,w,m,v=(sum(c) for c in zip(*(groups[i] for i in rng.choices(ids,k=len(ids)))))
+        if n and m:
+            values.append(w/n-v/m)
+    values.sort()
+    return [values[int(len(values)*.025)],values[int(len(values)*.975)]] if values else None
+
 def _table(rows):
+    # Variants of one bill are not independent: resample whole bills where a cluster is given.
+    if rows and rows[0].get('cluster') is not None:
+        clustered=[{**r,'doc_id':r['cluster']} for r in rows]
+    else:
+        clustered=rows
     similarities=[r['address_similarity'] for r in rows if r.get('address_similarity') is not None]
-    return {**summarise(rows),'ci95':intervals(rows,repeats=1000,seed=42),
+    return {**summarise(rows),'ci95':intervals(clustered,repeats=1000,seed=42),
         'address_similarity_secondary':sum(similarities)/len(similarities) if similarities else None}
 
 def build_report(records,truth_rows,split,as_of=date(2026,12,26),scorer=None,is_frozen=False):
@@ -164,6 +214,8 @@ def _assemble_report(records,truth_rows,split,as_of=date(2026,12,26),scorer=None
                 missing_calls.append({'doc_id':doc_id,'pass':name})
         doc_methods=score_methods(doc_id,a,b,truth,crops,as_of,scorer)
         for name,rows in doc_methods.items():
+            if truth.get('base_id') is not None:
+                rows=[{**r,'cluster':truth['base_id']} for r in rows]
             methods[name].extend(rows)
         for row in doc_methods['ours']:
             if row['signals']['agree_ab'] and not row['correct']:
@@ -232,12 +284,69 @@ def print_tables(report):
     print('COST',json.dumps(report['cost']))
     print('ERRORS',report['call_errors'],'PARSE FAILURES',report['parse_failures'],'MISSING CALLS',len(report['missing_calls']))
 
+SAME_KEYS=('main','per_field','per_condition','matched_coverage','risk_coverage','decisions','shared_wrong_fields',
+           'missing_calls','call_errors','parse_failures','n_planned_documents','model_id','revision','quantisation','scorer')
+
+def differences(saved,fresh,path=''):
+    """Every place where two reports differ; floats may differ in the last digits between machines."""
+    if isinstance(saved,dict) and isinstance(fresh,dict):
+        return [d for k in sorted(set(saved)|set(fresh)) for d in
+                (differences(saved[k],fresh[k],f'{path}/{k}') if k in saved and k in fresh else [f'{path}/{k} is in only one report'])]
+    if isinstance(saved,list) and isinstance(fresh,list):
+        if len(saved)!=len(fresh): return [f'{path}: {len(saved)} against {len(fresh)} items']
+        return [d for i,(a,b) in enumerate(zip(saved,fresh)) for d in differences(a,b,f'{path}/{i}')]
+    if isinstance(saved,float) and isinstance(fresh,(int,float)) and not isinstance(fresh,bool):
+        return [] if math.isclose(saved,fresh,rel_tol=1e-9,abs_tol=1e-9) else [f'{path}: {saved} against {fresh}']
+    return [] if saved==fresh else [f'{path}: {saved!r} against {fresh!r}']
+
+def load_rows(path):
+    return [json.loads(line) for line in Path(path).read_text(encoding='utf-8').splitlines() if line.strip()]
+
+def verify(names,is_frozen):
+    """Recompute published results from saved readings. Reads only; returns True if everything matches."""
+    import yaml
+    as_of=date.fromisoformat(yaml.safe_load(Path('config.yaml').read_text(encoding='utf-8'))['policy']['as_of'])
+    good=True
+    for name in names:
+        saved_path=RESULTS/f'{name}_results.json'
+        if not saved_path.is_file():
+            print(f'\n{name.upper()}: not measured')
+            continue
+        report=build_report(ReadCache(RESULTS/'reads'/f'{name}.jsonl').records,
+            load_rows(Path('data/manifests')/f'{name}.labels.jsonl'),PUBLISHED[name],as_of,load_scorer(),is_frozen)
+        saved=json.loads(saved_path.read_text(encoding='utf-8'))
+        pick=lambda r: json.loads(json.dumps({k:r[k] for k in SAME_KEYS}))
+        wrong=differences(pick(saved),pick(report))
+        good&=not wrong
+        print(f"\n{name.upper()}: {report['n_planned_documents']} bills | " + ('MATCHES the published results' if not wrong else f'{len(wrong)} DIFFERENCES'))
+        for line in wrong[:10]: print('  ',line)
+        tables=dict(report['main'])
+        decisions=report['decisions']
+        if AB_PATH.is_file():
+            ab=json.loads(AB_PATH.read_text(encoding='utf-8'))
+            for label,point in (('AB_conf*','strict'),('AB_conf_bal*','balanced')):
+                decisions[label]=ab_decisions(decisions['ours'],ab,point)
+                tables[label]=_table(decisions[label])
+        print(f"  {'method':14}{'accepted':>9}{'wrong':>7}{'error':>8}{'95% range':>17}{'to a person':>13}")
+        for label,t in tables.items():
+            ci=t['ci95'].get('silent_error_rate')
+            print(f"  {label:14}{t['n_accepted']:>9}{t['n_wrong_accepted']:>7}"
+                  +(f"{t['silent_error_rate']:>8.1%}{ci['low']:>8.1%} to{ci['high']:>6.1%}" if ci and t['silent_error_rate'] is not None else f"{'-':>8}{'-':>17}")
+                  +f"{t['review_rate']+t['abstain_rate']:>13.1%}")
+        for a,b in (('ours','B2'),('ours','AB_conf*'),('ours_balanced','B2_balanced'),('ours_balanced','AB_conf_bal*')):
+            if b in decisions:
+                low,high=paired_difference(decisions[a],decisions[b])
+                print(f'  error of {a} minus {b}: 95% range {100*low:+.1f} to {100*high:+.1f} points')
+    print('\n* Added after the freeze as an extra comparison; fitted on calibration receipts only.')
+    return good
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     mode=parser.add_mutually_exclusive_group(required=True)
     mode.add_argument('--from-cache',action='store_true')
     mode.add_argument('--live',action='store_true')
-    parser.add_argument('--split',choices=(*ALLOWED_SPLITS,'test'),default='dev')
+    mode.add_argument('--verify',action='store_true',help='recompute the published results and compare; writes nothing')
+    parser.add_argument('--split',choices=(*ALLOWED_SPLITS,'test','challenge'))
     parser.add_argument('--reads',type=Path,nargs='+')
     parser.add_argument('--labels',type=Path)
     parser.add_argument('--manifest',type=Path)
@@ -245,8 +354,16 @@ def main():
     parser.add_argument('--output',type=Path,default=Path('outputs/results.json'))
     args=parser.parse_args()
     is_frozen=frozen()
+    if args.verify:
+        names=[args.split] if args.split else list(PUBLISHED)
+        if any(n not in PUBLISHED for n in names): parser.error('--verify covers: '+', '.join(PUBLISHED))
+        if 'test' in names and not is_frozen:
+            parser.error('Needs the Git history with tag freeze-v1 and unchanged rules. Use git clone, not a zip download.')
+        sys.exit(0 if verify(names,is_frozen) else 1)
+    args.split=args.split or 'dev'
+    row_split=PUBLISHED.get(args.split,args.split)
     try:
-        guard_split(args.split,(),is_frozen)
+        guard_split(row_split,(),is_frozen)
     except ValueError as exc:
         parser.error(str(exc))
     if args.limit is not None and args.limit<1: parser.error('--limit must be positive')
@@ -254,7 +371,7 @@ def main():
     if args.live:
         if not args.manifest: parser.error('--live requires --manifest')
         from scripts.run_reads import run_cli
-        run_cli(['--manifest',str(args.manifest),'--split',args.split,*(['--limit',str(args.limit)] if args.limit else [])])
+        run_cli(['--manifest',str(args.manifest),'--split',row_split,*(['--limit',str(args.limit)] if args.limit else [])])
     paths=args.reads or sorted(Path('outputs/reads_confidence').glob(args.split+'*.jsonl')) or sorted(Path('outputs/reads').glob(args.split+'*.jsonl'))
     if not paths: parser.error('No saved model reads. Performance: not measured')
     records=[]
@@ -265,14 +382,14 @@ def main():
         recovery_errors.extend(cache.errors)
     labels_path=args.labels or Path('data/manifests')/(args.split+'.labels.jsonl')
     truths=[json.loads(line) for line in labels_path.read_text(encoding='utf-8').splitlines() if line.strip()]
-    guard_split(args.split,truths,is_frozen)
+    guard_split(row_split,truths,is_frozen)
     if args.limit:
         truths=sorted(truths,key=lambda r:r['doc_id'])[:args.limit]
         ids={r['doc_id'] for r in truths}
         records=[r for r in records if r['doc_id'] in ids]
     import yaml
     config=yaml.safe_load(Path('config.yaml').read_text(encoding='utf-8'))
-    report=build_report(records,truths,args.split,date.fromisoformat(config['policy']['as_of']),load_scorer(),is_frozen)
+    report=build_report(records,truths,row_split,date.fromisoformat(config['policy']['as_of']),load_scorer(),is_frozen)
     commit=subprocess.run(['git','rev-parse','HEAD'],check=True,capture_output=True,text=True).stdout.strip()
     report['code_commit']=commit
     report['working_tree_dirty']=bool(subprocess.run(['git','status','--porcelain'],check=True,capture_output=True,text=True).stdout.strip())

@@ -1,0 +1,22 @@
+{
+  "note": "Added after freeze-v1 as an extra comparison. Fitted on calibration receipts only.",
+  "features": [
+    "logit_confidence_a",
+    "logit_confidence_b",
+    "is_company",
+    "is_date",
+    "is_address"
+  ],
+  "intercept": 1.228838178331006,
+  "weights": [
+    0.20117041033682803,
+    0.8420899223554912,
+    -0.7628918460894483,
+    0.18595605707358062,
+    -0.41031597586098867
+  ],
+  "thresholds": {
+    "strict": 0.9718526500129644,
+    "balanced": 0.8579033884674857
+  }
+}
