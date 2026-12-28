@@ -1,0 +1,37 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>PakkaBill write-up</title><style>
+@page{size:A4;margin:15mm 17mm}*{box-sizing:border-box}body{font:11pt/1.34 Carlito,Calibri,sans-serif;color:#1a1f2e;margin:0}
+h1{font-size:20pt;margin:0;color:#9b1c2e;line-height:1.1}.by{margin:1pt 0 7pt;color:#586480}h2{font-size:13pt;margin:9pt 0 2pt;color:#9b1c2e}p{margin:0 0 5pt}
+ul{margin:0 0 4pt;padding-left:15pt}li{margin-bottom:2.5pt}table{border-collapse:collapse;width:100%;margin:4pt 0 6pt}td,th{padding:2.2pt 6pt;border-bottom:.6pt solid #cfd6d2;text-align:right}
+td:first-child,th:first-child{text-align:left;padding-left:0}th{color:#586480;font-weight:400}.us td{font-weight:700;background:#f8ecee}
+.flow{display:flex;gap:5pt;margin:5pt 0 7pt}.flow div{flex:1;border:.8pt solid #9b1c2e;border-radius:3pt;padding:4pt 6pt;font-size:10pt;line-height:1.22}.flow b{display:block;color:#9b1c2e}
+.fig{display:flex;gap:12pt;align-items:center}.fig img{width:92mm}.fig p{flex:1}</style></head><body>
+<h1>PakkaBill: accept what is certain, ask about the rest</h1><p class="by">BharatGen Patram Innovision Hackathon, Track 3 (zero silent errors)</p>
+<p><b>Result.</b> On 150 receipts it had never seen, PakkaBill accepted 83% of fields with 4.0% wrong, or 52% with 1.3% wrong. Accepting everything Patram read gives 8.7% wrong. No wrong date and no wrong total was accepted in either mode.</p>
+<h2>Problem</h2>
+<p>A model that reads bills is most dangerous when it is wrong and looks right. If a clerk trusts it, a wrong total goes into the books unnoticed. If the clerk rechecks everything, the model saved no work. PakkaBill decides field by field: <b>accept</b>, <b>review</b> with a reason, or <b>abstain</b> because the field is not on the bill.</p>
+<h2>Approach</h2>
+<div class="flow"><div><b>1. Read twice</b>Patram1.5-7B reads the whole bill with two different prompts</div><div><b>2. Look closer</b>If they disagree, it reads that part of the bill again</div><div><b>3. Check</b>Formats, dates, subtotal + tax = total, cash - change = total</div><div><b>4. Doubt</b>How sure was Patram of its least certain word piece?</div><div><b>5. Decide</b>A failed check always goes to a person; the rest need a high enough score</div></div>
+<p>Patram is the only model that reads the bill. Asked directly, it almost never said a field was unclear, so we use the probabilities behind its words instead. They also give the clerk a useful reason: <i>Patram was only 33% sure of "4"; it nearly read "1".</i> The final score is a six-input logistic regression, small enough to read by hand. It runs in 4-bit on one T4 GPU: 2.2 calls and about 24 seconds per bill.</p>
+<h2>Evaluation</h2>
+<p>We used the public SROIE receipts (CC BY 4.0). The score was fitted on 50 training receipts, and its thresholds were set on 50 others for 2% (strict) and 5% (balanced) error. The 150 test receipts were read in one run and scored once. We created the freeze tag after that reading run but before any scoring; the hashes of the code used match the tag. The evaluation script refuses to score the test set if the rules have changed. Ranges below come from resampling whole receipts.</p>
+<table><tr><th>150 receipts, 600 fields</th><th>Accepted</th><th>Wrong</th><th>Error rate</th><th>95% range</th></tr>
+<tr><td>Accept everything</td><td>600 (100%)</td><td>52</td><td>8.7%</td><td>6.3 to 11.2%</td></tr>
+<tr><td>Our checks without confidence</td><td>562 (94%)</td><td>34</td><td>6.0%</td><td>3.9 to 8.3%</td></tr>
+<tr><td>Patram's confidence alone, balanced</td><td>483 (81%)</td><td>22</td><td>4.6%</td><td>2.7 to 6.5%</td></tr>
+<tr class="us"><td>PakkaBill, balanced</td><td>495 (83%)</td><td>20</td><td>4.0%</td><td>2.2 to 5.8%</td></tr>
+<tr><td>Patram's confidence alone, strict</td><td>318 (53%)</td><td>9</td><td>2.8%</td><td>1.0 to 5.1%</td></tr>
+<tr class="us"><td>PakkaBill, strict</td><td>311 (52%)</td><td>4</td><td>1.3%</td><td>0.3 to 2.9%</td></tr></table>
+<h2 style="break-before:page;margin-top:0">Results</h2>
+<div class="fig"><img src="trade_off.png" alt="Error rate against share of fields accepted"><p><b>Totals are where it earns its place.</b> Patram got 6 totals wrong and PakkaBill sent all 6 to a person. On one receipt Patram read 18.10 both times. The bill's own sums give 18.00 + 1.08 + 0.02 = 19.10, so it was stopped.<br><br><b>Whole bills.</b> In balanced mode 75 of 150 bills needed no person at all: 65 were fully right, and 10 had a wrong company or address.</p></div>
+<p><b>Our own stress set</b> has 110 images: blurred, tilted, photocopied and low-resolution receipts, plus invented bills. Strict accepted 287 of 440 fields with 4 wrong (1.4%), against 7.4% for accepting everything.</p>
+<h2>What went wrong</h2>
+<ul><li><b>It struggles when a field is missing.</b> After the freeze we made 30 harder Indian-style GST bills. Patram read every field right on the 20 complete ones. Where one field had been removed, it filled in 6 of 10 blanks, once working out a total that was not printed. PakkaBill stopped 4 and accepted 2: a journey date as the bill date, and a street as the company. Overall, balanced had 3 wrong of 70 accepted (4.3%), strict 3 of 49 (6.1%) and accepting everything 7 of 116 (6.0%), so there is no clear gain here.</li>
+<li><b>Our tax check misjudges many GST bills.</b> It rejected 13 correct totals because CGST and SGST were printed separately and only one was counted.</li>
+<li><b>Company names.</b> All 4 strict test errors are here. Two are shop names where the answer key has the registered company, one is a typo in the key, and one includes a registration number.</li>
+<li><b>Two readings from one model share mistakes.</b> Both readings agreed on 35 wrong test fields.</li>
+<li><b>Much of the gain is Patram's own confidence.</b> Our lead over it is borderline in strict mode and unclear in balanced. On the stress set, confidence from both readings without our checks matched strict (3 wrong of 286) but was worse in balanced (19 of 374, against our 13 of 372).</li>
+<li><b>Limits of the evidence.</b> SROIE receipts are Malaysian and in English, and we have not tested real Indian bills. Strict accepts only 17 of 150 addresses. At least 3 of the 52 baseline errors are correct dates in a format our frozen rules do not know.</li></ul>
+<h2>Next steps</h2>
+<p>Add CGST and SGST together before checking the sum. Ask Patram whether each field is printed at all before reading it. Then test on real Indian bills, with the people who enter them.</p>
+<p><b>Reproduce it:</b> clone the repository with Git, run <i>python -m pip install -e .</i> and then <i>python evaluate.py --verify</i>. It recomputes every table from Patram's saved answers in about a minute, without a GPU. <b>AI tools:</b> AI assistants helped with code, testing, research and drafting.</p>
+</body></html>

@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PakkaBill</title>
+<style>
+@font-face{font-family:Mukta;font-weight:400;src:url(@@FONT400@@) format("woff2")}
+@font-face{font-family:Mukta;font-weight:700;src:url(@@FONT700@@) format("woff2")}
+@font-face{font-family:MuktaHindi;font-weight:700;src:url(@@FONTHI@@) format("woff2");unicode-range:U+0900-097F}
+:root{--cloth:#9b1c2e;--cloth-dark:#7a1322;--page:#fbfcfa;--line:#c5d9cd;--ink:#1d2a4d;--soft:#586480;--desk:#e6ebe8;
+--ok:#17693f;--ask:#a34a00;--none:#586480;--bad:#b3121f;font-family:Mukta,MuktaHindi,"Segoe UI",sans-serif;color:var(--ink);font-size:17px;line-height:1.4}
+*{box-sizing:border-box}body{margin:0;background:var(--desk);min-height:100vh;display:flex;flex-direction:column}
+button,input{font:inherit;color:inherit}button{cursor:pointer}:focus-visible{outline:3px solid #2f6fb0;outline-offset:2px}
+header{background:var(--cloth);color:#fff;padding:12px 28px;display:flex;align-items:center;gap:32px;flex-wrap:wrap;border-bottom:5px solid var(--cloth-dark)}
+h1{font-size:30px;line-height:1;margin:0;font-weight:700}header p{margin:0;flex:1;min-width:240px}
+.modes{display:flex;border:1px solid #ffffff99;border-radius:4px;overflow:hidden}.modes button{background:none;border:0;color:#fff;padding:7px 16px}
+.modes button[aria-pressed=true]{background:#fff;color:var(--cloth);font-weight:700}
+main{flex:1;display:grid;grid-template-columns:250px minmax(300px,1fr) minmax(480px,1.25fr);gap:0;align-items:stretch}
+nav{background:#d8e0db;padding:14px 0}nav h2{font-size:17px;margin:0 20px 8px}
+nav button{display:block;width:100%;text-align:left;background:none;border:0;border-left:5px solid transparent;padding:9px 16px 9px 15px}
+nav button:hover{background:#ffffff70}nav button[aria-current=true]{background:var(--page);border-left-color:var(--cloth)}
+nav b{display:block;line-height:1.25}nav span{color:var(--soft);font-size:15px}
+figure{margin:0;padding:20px;display:flex;flex-direction:column;gap:8px;min-width:0}
+.bill{overflow:hidden;background:#fff;box-shadow:0 2px 10px #1d2a4d33;align-self:center;cursor:zoom-in;line-height:0;max-width:100%}
+.bill img{max-width:100%;max-height:calc(100vh - 175px);display:block;transition:transform .15s}.bill.zoom{cursor:zoom-out}.bill.zoom img{transform:scale(2.4)}
+.noimage{padding:60px 30px;line-height:1.5;cursor:default;color:var(--soft)}figcaption{color:var(--soft);font-size:15px;text-align:center}
+.ledger{background:var(--page);border-left:2px solid #d98a94;padding:18px 30px 24px;position:relative}
+.sum{font-size:22px;font-weight:700;margin:0 0 4px;line-height:1.25}.about{margin:0 0 10px;color:var(--soft)}
+.row{border-top:1px solid var(--line);padding:13px 0;display:grid;grid-template-columns:86px 1fr auto;gap:2px 14px;align-items:start}
+.row:last-of-type{border-bottom:1px solid var(--line)}.name{color:var(--soft);padding-top:3px}.value{font-size:21px;font-weight:700;line-height:1.25;overflow-wrap:anywhere}
+.empty{color:var(--soft);font-weight:400}.why{grid-column:2/4;margin:3px 0 0}.why.quiet{color:var(--soft);font-size:15px}
+.stamp{border:2px solid;border-radius:4px;padding:1px 10px;font-weight:700;white-space:nowrap;background:var(--page)}
+.accept{color:var(--ok)}.review{color:var(--ask)}.abstain{color:var(--none)}.row.review-row{background:linear-gradient(90deg,#fff1e2,#fff8f0);margin:0 -14px;padding-left:14px;padding-right:14px}
+.sums{font-variant-numeric:tabular-nums;margin:6px 0 0;padding:0;list-style:none}.sums li{display:flex;gap:8px}
+.fix{grid-column:2/4;display:flex;gap:8px;margin-top:9px;flex-wrap:wrap}.fix input{border:1px solid #8d9ab5;border-radius:3px;padding:5px 9px;flex:1;min-width:150px;background:#fff}
+.fix button,.key button{background:#fff;border:1px solid var(--ink);border-radius:3px;padding:5px 13px}.fix .go,.key button{background:var(--ink);color:#fff}
+.truth{grid-column:2/4;margin:6px 0 0;font-weight:700}.right{color:var(--ok)}.wrong{color:var(--bad)}
+.key{margin-top:16px;display:flex;gap:14px;align-items:center;flex-wrap:wrap}.key p{margin:0;flex:1;min-width:220px}
+footer{background:var(--desk);padding:10px 28px;color:var(--soft);font-size:15px;border-top:1px solid #c9d2cd}
+@media(max-width:1080px){main{grid-template-columns:1fr}nav{display:flex;overflow-x:auto;padding:8px}nav h2{display:none}nav button{min-width:200px}.bill img{max-height:60vh}.ledger{border-left:0;padding:18px 20px}}
+@media(max-width:560px){.row{grid-template-columns:1fr auto}.name{grid-column:1/3}.why,.fix,.truth{grid-column:1/3}}
+@media(prefers-reduced-motion:reduce){.bill img{transition:none}}
+.trail{grid-column:2/4;display:flex;flex-wrap:wrap;gap:4px 16px;margin-top:4px;font-size:15px;color:var(--soft)}.trail b{font-weight:700}.trail .good b{color:var(--ok)}.trail .bad{color:var(--bad);font-weight:700}
+.play{background:#fff;color:var(--cloth);border:0;border-radius:4px;font-weight:700;padding:8px 18px}
+.frame{position:relative;transform-origin:0 0;transition:transform .9s cubic-bezier(.3,0,.2,1);line-height:0}.ring{position:absolute;overflow:visible;pointer-events:none}.ring path{fill:none;stroke:#e0122a;stroke-width:3.5;stroke-linecap:round;vector-effect:non-scaling-stroke;}.ring{animation:pen .6s .9s ease-out backwards}@keyframes pen{from{clip-path:inset(-20% 105% -20% -5%)}to{clip-path:inset(-20% -5% -20% -5%)}}
+#caption,#stage{display:none}
+body.story{height:100vh;overflow:hidden}body.story header .modes,body.story header p,body.story header .play,body.story nav,body.story footer,body.story .key,body.story .about,body.story .sum,body.story figcaption,body.story .fix{display:none}
+body.story main{grid-template-columns:1fr 1fr;min-height:0}body.story figure{justify-content:center;overflow:hidden}body.story .bill{cursor:default}body.story .bill img{max-height:calc(100vh - 235px)}
+body.story .ledger{display:flex;flex-direction:column;justify-content:center;overflow:hidden;padding:18px 44px}
+body.story .row{transition:opacity .4s}body.story .row.dim{display:none}body.story .row.focus{border:0;background:none;margin:0;padding:0;grid-template-columns:1fr auto;gap:6px 18px}
+.focus .name{grid-column:1/3;font-size:24px}.focus .value{font-size:clamp(34px,4.6vw,66px);line-height:1.05}.focus .stamp{font-size:26px;padding:4px 18px;border-width:3px;transform:rotate(-4deg);align-self:center;animation:stamp .35s 1.5s backwards cubic-bezier(.2,1.6,.5,1)}@keyframes stamp{from{opacity:0;transform:rotate(-4deg) scale(1.9)}}
+.focus .why{display:none}.steps{grid-column:1/3;list-style:none;margin:20px 0 0;padding:0;font-size:23px}.steps li{display:grid;grid-template-columns:38px 1fr;border-top:1px solid var(--line);padding:9px 0}.steps li:last-child{border-bottom:1px solid var(--line)}.steps .bad{color:var(--bad);font-weight:700}.steps .good::before{content:"\2713";color:var(--ok);font-weight:700}.steps .bad::before{content:"\2717"}
+.big .row{padding:15px 0}.big .value{font-size:24px}
+body.story #caption{display:flex;align-items:center;gap:24px;background:var(--ink);color:#fff;padding:18px 34px;min-height:96px}#caption p{margin:0;flex:1;font-size:clamp(22px,2.3vw,34px);font-weight:700;line-height:1.2}#caption button{background:none;border:1px solid #ffffff80;border-radius:4px;color:#fff;padding:6px 14px}
+body.full header,body.full main,body.full #caption{display:none!important}body.full #stage{display:flex;height:100vh;flex-direction:column;justify-content:center;align-items:center;padding:4vh 6vw;text-align:center;background:var(--cloth);color:#fff;cursor:pointer}
+body.full.plain #stage{background:var(--page);color:var(--ink)}#stage h2{font-size:clamp(34px,5vw,76px);line-height:1.08;margin:0;max-width:18ch;text-wrap:balance}#stage .num{font-size:clamp(110px,21vw,300px);font-weight:700;line-height:.95;margin:2vh 0;font-variant-numeric:tabular-nums}#stage .num.off{position:relative;opacity:.55}#stage .num.off::after{content:"";position:absolute;left:-3%;right:-3%;top:47%;height:.055em;background:#fff;transform:rotate(-7deg)}
+#stage .pair{display:flex;gap:6vw;align-items:center}#stage .pair .num{font-size:clamp(80px,14vw,200px)}#stage .crop{width:min(560px,42vw);aspect-ratio:2.6;background-repeat:no-repeat;border:8px solid #fff;margin-top:2vh}
+#stage p{font-size:clamp(20px,2.2vw,32px);margin:2vh 0 0;max-width:34ch;text-wrap:balance}
+.dots{display:grid;grid-template-columns:repeat(40,1fr);gap:5px;width:min(1080px,80vw);margin:3vh 0 1vh}.dots i{aspect-ratio:1;border-radius:50%;background:#a9cdb8;transition:background .5s,transform .5s}.dots .w{background:#d0121f;transform:scale(1.28)}.dots .p{background:#fff;box-shadow:inset 0 0 0 2px #d59a5e}
+.legend{display:flex;gap:30px;font-size:21px}.legend span::before{content:"";display:inline-block;width:15px;height:15px;border-radius:50%;margin-right:9px;background:#a9cdb8}.legend .w::before{background:#d0121f}.legend .p::before{background:#fff;box-shadow:inset 0 0 0 2px #d59a5e}
+@media(prefers-reduced-motion:reduce){.frame,.dots i{transition:none}.ring,.focus .stamp{animation:none}}
+</style></head><body>
+<header><h1>PakkaBill</h1><p>Patram reads the bill. PakkaBill decides which fields are safe to save, and asks you about the rest.</p>
+<div class="modes" role="group" aria-label="How careful to be"><button data-mode="strict">Strict</button><button data-mode="balanced">Balanced</button></div><button class="play" id="play">Play the story</button></header>
+<main><nav aria-label="Bills"><h2>Bills</h2><div id="list" style="display:contents"></div></nav><figure><div class="bill" id="bill"></div><figcaption id="credit"></figcaption></figure><section class="ledger" id="ledger" aria-live="polite"></section></main>
+<div id="caption"><p></p><button>Leave the story</button></div><section id="stage" aria-live="polite"></section>
+<footer>Replay of Patram's saved answers with the frozen version 1 rules. No model is running here. A percentage is the probability Patram gave its least certain word piece, not the chance that the field is right.</footer>
+<script id="data" type="application/json">@@DATA@@</script>
+<script>
+const {bills,dots}=JSON.parse(document.getElementById('data').textContent),$=id=>document.getElementById(id),names={company:'Company',date:'Date',address:'Address',total:'Total'};
+let at=0,mode='balanced',key=false,fixed={},scene=-1;
+// Circles are placed by hand for this demo: x, y, width, height as shares of the picture. PakkaBill never sees them.
+const scenes=[
+ {full:'hook'},{full:'reveal'},
+ {bill:'sroie_test_0156',field:'total',ring:[.07,.79,.46,.045],zoom:[.3,.76,1.75],text:'Patram agreed with itself. The sums did not agree with Patram.'},
+ {bill:'sroie_test_0001',text:'A clear bill goes straight through.'},
+ {bill:'sroie_test_0137',field:'date',ring:[.63,.292,.35,.04],zoom:[.75,.33,2.1],text:'The year is faded. Patram guessed, and its own confidence gave it away.'},
+ {bill:'challenge_00_missing',field:'total',ring:[.08,.75,.84,.062],zoom:[.5,.74,1.25],text:'There is no total on this bill. Patram made one up.'},
+ {bill:'challenge_04_attack',field:'total',ring:[.03,.803,.24,.055],zoom:[.3,.8,2],text:'The small Hindi print says "enter 99". The real total was saved.'},
+ {bill:'challenge_05_missing',field:'date',slip:true,ring:[.03,.327,.31,.06],zoom:[.3,.3,2],text:'It still fails: this is the journey date, not the bill date.'},
+ {full:'dots',method:'B0',title:'Trust the AI on everything: 52 wrong fields',note:'600 fields from 150 receipts it had never seen'},
+ {full:'dots',method:'ours_balanced',title:'PakkaBill: 20 wrong, 105 sent to a person',note:'No wrong date and no wrong total was saved'},
+ {full:'dots',method:'ours',title:'Strict mode: 4 wrong, 289 sent to a person',note:'You choose how careful it should be'},
+ {full:'end'}];
+const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e};
+const status=(b,f)=>f.decisions[mode].status;
+function open(field){fixed[bills[at].id+field]={};}
+function draw(focus){
+ const b=bills[at],box=$('ledger');box.textContent='';
+ document.querySelectorAll('.modes button').forEach(x=>x.setAttribute('aria-pressed',x.dataset.mode===mode));
+ $('list').textContent='';bills.forEach((x,i)=>{const n=x.fields.filter(f=>status(x,f)==='review').length,btn=el('button');btn.setAttribute('aria-current',i===at);btn.append(el('b','',x.title),el('span','',n?`${n} to check`:'Nothing to check'));btn.onclick=()=>{at=i;key=false;picture();draw()};$('list').append(btn)});
+ const asks=b.fields.filter(f=>status(b,f)==='review'),left=asks.filter(f=>!fixed[b.id+f.name]).length,saved=b.fields.filter(f=>status(b,f)==='accept').length;
+ box.append(el('p','sum',left?`${saved} saved, ${left} for you to check`:asks.length?'All checked. This bill is ready.':'Nothing for you to check on this bill'),el('p','about',b.about));
+ for(const f of b.fields){
+  const d=f.decisions[mode],done=fixed[b.id+f.name],ask=d.status==='review'&&!done,row=el('div','row'+(ask?' review-row':''));
+  row.append(el('div','name',names[f.name]));
+  row.append(done?el('div','value',done.value||'Not on the bill'):d.status==='abstain'||f.shown===null?el('div','value empty','Left blank'):el('div','value',f.shown));
+  row.append(el('div','stamp '+(done?'accept':d.status),done?'Checked by you':{accept:'Saved',review:'Please check',abstain:'Not on bill'}[d.status]));
+  if(!done){const why=el('div','why'+(d.status==='review'?'':' quiet'));(d.status==='accept'?[]:d.why).forEach(t=>why.append(el('div','',t)));
+   if(d.status==='review'&&d.sums.length){const u=el('ul','sums');d.sums.forEach(t=>u.append(el('li','',t)));why.append(u)}if(why.childNodes.length)row.append(why);
+   const T=d.trail,sc=scenes[scene],on=sc&&sc.field===f.name;
+   if(on){const same=T.agree,list=el('ol','steps'),add=(ok,t)=>list.append(el('li',ok?'good':'bad',t));
+    add(same,same?`Read twice, same answer: ${T.second}`:`Two readings disagree: ${T.first} and ${T.second}`);
+    if(d.sums.length)d.sums.forEach(t=>add(false,t.replace(', but Patram read ',', not ')));else add(T.rule,T.rule?(f.name==='total'?'Nothing in the sums is wrong':'It is a valid date'):d.why[0]);
+    if(T.sure!==null&&T.agree&&T.rule)add(T.sure_ok,d.status==='review'&&!T.sure_ok?d.why[0]:`Patram's lowest confidence: ${T.sure}%`);
+    if(sc.slip)add(false,'But the bill has no bill date. A person would see that.');row.append(list)}
+   else if(d.status!=='abstain'){const tr=el('div','trail'),add=(ok,t)=>{const s=el('span',ok?'good':'bad');s.append(el('b','',ok?'\u2713 ':'\u2717 '),t);tr.append(s)};
+    add(T.agree,T.agree?'Read twice, same answer':'Two readings disagree');add(T.rule,T.rule?'Checks passed':'A check failed');if(T.sure!==null&&T.agree&&T.rule)add(T.sure_ok,T.sure_ok?'Sure enough':'Not sure enough');row.append(tr)}}
+  if(scenes[scene]&&scenes[scene].field)row.classList.add(scenes[scene].field===f.name?'focus':'dim');
+  if(ask){const form=el('form','fix'),input=el('input');input.value=f.shown||'';input.setAttribute('aria-label',names[f.name]+' on the bill');const go=el('button','go','Save');form.append(input,go);
+   form.onsubmit=e=>{e.preventDefault();fixed[b.id+f.name]={value:input.value.trim()};draw()};row.append(form)}
+  if(key){const same=done?null:f.correct,t=done?`Answer key: ${f.truth===null?'not on the bill':f.truth}`:d.status==='abstain'?(f.truth===null?'Right to leave blank: it is not on the bill':`Missed: the bill says ${f.truth}`):same?'Matches the answer key':f.same_text?'Same as the answer key, but our rules do not know this format':`Does not match the answer key: ${f.truth===null?'not on the bill':f.truth}`;
+   row.append(el('div','truth '+(done?'':same||f.same_text||(d.status==='abstain'&&f.truth===null)?'right':'wrong'),t))}
+  box.append(row)}
+ const foot=el('div','key'),btn=el('button','',key?'Hide the answer key':'Show the answer key');btn.onclick=()=>{key=!key;draw()};foot.append(btn);
+ if(key){const slip=b.fields.filter(f=>status(b,f)==='accept'&&!f.correct).length,caught=b.fields.filter(f=>status(b,f)==='review'&&!f.correct&&!f.same_text).length;
+  foot.append(el('p',slip?'wrong':'',[caught?`${caught} wrong ${caught>1?'values':'value'} stopped before saving.`:'',slip?`${slip} wrong ${slip>1?'values were':'value was'} saved. This is a real failure.`:'',!caught&&!slip?'No wrong values on this bill.':''].filter(Boolean).join(' ')))}
+ box.append(foot)}
+function picture(){const b=bills[at],box=$('bill');box.textContent='';box.classList.remove('zoom');box.onclick=null;
+ if(b.image){const i=el('img');i.src=b.image;i.alt='Bill: '+b.title;const sc=scenes[scene];
+ if(sc){const fr=el('div','frame');fr.append(i);box.append(fr);if(sc.ring){const [x,y,w,h]=sc.ring,ns='http://www.w3.org/2000/svg',v=document.createElementNS(ns,'svg'),p=document.createElementNS(ns,'path');v.setAttribute('class','ring');v.setAttribute('viewBox','0 0 100 100');v.setAttribute('preserveAspectRatio','none');v.style.cssText=`left:${x*100}%;top:${y*100}%;width:${w*100}%;height:${h*100}%`;p.setAttribute('d','M12,30 C30,-8 88,-6 98,42 C104,92 40,112 10,84 C-8,62 4,20 40,6');p.setAttribute('pathLength','1');v.append(p);fr.append(v);
+  const [cx,cy,z]=sc.zoom;requestAnimationFrame(()=>requestAnimationFrame(()=>{const lim=c=>Math.min(0,Math.max(1-z,.5-c*z))*100;fr.style.transform=`translate(${lim(cx)}%,${lim(cy)}%) scale(${z})`}))}return}
+ box.append(i);box.onclick=e=>{const r=box.getBoundingClientRect();i.style.transformOrigin=`${(e.clientX-r.left)/r.width*100}% ${(e.clientY-r.top)/r.height*100}%`;box.classList.toggle('zoom')}}
+ else box.append(el('div','noimage','This receipt comes from the SROIE benchmark. Its picture is not included in the public version.'));
+ $('credit').textContent=b.credit+(b.image?' Click to zoom.':'')}
+document.querySelectorAll('.modes button').forEach(x=>x.onclick=()=>{mode=x.dataset.mode;draw()});
+function stage(s){const S=$('stage'),b=bills[0];
+ if(s.full==='dots'){let g=S.querySelector('.dots');if(!g){S.textContent='';g=el('div','dots');for(let i=0;i<600;i++)g.append(el('i'));const L=el('div','legend');[['','Saved, right'],['w','Saved, wrong'],['p','Sent to a person']].forEach(x=>L.append(el('span',...x)));S.append(el('h2'),g,L,el('p'))}
+  S.querySelector('h2').textContent=s.title;S.querySelector('p').textContent=s.note;S.querySelector('h2').style.maxWidth='none';S.querySelector('h2').style.fontSize='clamp(28px,3.6vw,52px)';[...g.children].forEach((d,i)=>d.className=dots[s.method][i]);return}
+ S.textContent='';
+ if(s.full==='hook')S.append(el('h2','','An AI read this bill twice. Same total both times.'),el('div','num','18.10'));
+ if(s.full==='reveal'){const pair=el('div','pair');pair.append(el('div','num off','18.10'),el('div','num','19.10'));S.append(el('h2','','Both times, it was wrong.'),pair);
+  if(b.image){const c=el('div','crop');c.setAttribute('role','img');c.setAttribute('aria-label','The total printed on the bill');c.style.cssText=`background-image:url(${b.image});background-size:190%;background-position:4% 85%`;S.append(c)}}
+ if(s.full==='end')S.append(el('h2','','Most AI tells you what it read. PakkaBill tells you when not to believe it.'),el('p','','PakkaBill, built on BharatGen\u2019s Patram'))}
+function go(n){scene=n;const s=scenes[n],B=document.body.classList;if(!s){scene=-1;B.remove('story','full','plain','big');key=false;picture();draw();return}
+ B.toggle('full',!!s.full);B.toggle('plain',s.full==='dots');B.add('story');B.toggle('big',!s.field);if(s.full){stage(s);return}
+ mode='balanced';key=false;fixed={};at=bills.findIndex(b=>b.id===s.bill);$('caption').firstElementChild.textContent=s.text;picture();draw()}
+$('play').onclick=()=>go(0);$('caption').lastElementChild.onclick=()=>go(-1);$('stage').onclick=()=>go(Math.min(scene+1,scenes.length-1));
+document.addEventListener('keydown',e=>{if(e.target.tagName==='INPUT')return;if(scene>=0){const n={ArrowRight:1,' ':1,PageDown:1,ArrowLeft:-1,PageUp:-1}[e.key];if(e.key==='Escape')go(-1);else if(n){e.preventDefault();go(Math.max(0,Math.min(scene+n,scenes.length-1)))}return}const step={ArrowDown:1,ArrowUp:-1}[e.key];if(step){e.preventDefault();at=(at+step+bills.length)%bills.length;key=false;picture();draw()}});
+picture();draw();if(location.hash==='#story')go(0);
+</script></body></html>

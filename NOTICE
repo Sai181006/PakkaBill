@@ -1,4 +1,4 @@
-PakkaBill — hackathon development code, 2026.
+PakkaBill — hackathon entry, 2026.
 
 Patram: BharatGen, bharatgenai/Patram1.5-7B.
 https://huggingface.co/bharatgenai/Patram1.5-7B
@@ -6,7 +6,7 @@ Community fallback (not yet used): kb231000/Patram1.5-7B-WSP-W8.
 Model licences and gated-access terms must be checked before distribution.
 No model weights are distributed here.
 
-Planned benchmark: ICDAR 2019 SROIE, hosted by jsdnrs/ICDAR2019-SROIE.
+Benchmark: ICDAR 2019 SROIE, hosted by jsdnrs/ICDAR2019-SROIE.
 https://huggingface.co/datasets/jsdnrs/ICDAR2019-SROIE
 Dataset credit: ICDAR 2019 Competition on Scanned Receipt OCR and Information Extraction.
 The supplied project specification identifies this dataset as CC BY 4.0.
@@ -21,3 +21,8 @@ Source URL: https://huggingface.co/bharatgenai/Patram1.5-7B/blob/main/examples/h
 Supplied SHA-256: 3875523c1b4a6c8079a8d239edecc173348cc5f313c0787da0fabab66f1d9322.
 The reference is retained unmodified; the gate adapts its single-image ask() convention.
 Upstream source revision is resolved and checked on Kaggle, not claimed from the download filename.
+
+results/reads holds Patram's text answers about SROIE receipts, and data/manifests holds SROIE labels (CC BY 4.0).
+Challenge bills in data/challenge are invented: names, addresses, phone numbers and GSTINs are not real.
+They use DejaVu fonts and Noto Sans Devanagari (SIL Open Font License); those font files are not distributed.
+The demo page embeds the Mukta font (SIL Open Font License, see demo/MUKTA_FONT_LICENSE.txt).
