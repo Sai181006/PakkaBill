@@ -58,7 +58,9 @@ body.full.plain #stage{background:var(--page);color:var(--ink)}#stage h2{font-si
 .legend{display:flex;gap:30px;font-size:21px}.legend span::before{content:"";display:inline-block;width:15px;height:15px;border-radius:50%;margin-right:9px;background:#a9cdb8}.legend .w::before{background:#d0121f}.legend .p::before{background:#fff;box-shadow:inset 0 0 0 2px #d59a5e}
 header .save{background:none;color:#fff;border:1px solid #ffffff99;border-radius:4px;padding:7px 16px}body.story header .save{display:none}
 .sheet{border-collapse:collapse;margin-top:4vh;font-size:clamp(16px,1.6vw,23px);background:#fff;text-align:left}.sheet th,.sheet td{border:1px solid #c3ccc7;padding:9px 16px}.sheet th{background:#e3eae6;font-weight:400;color:var(--soft)}.sheet td:nth-child(3){font-weight:700}.sheet .accept,.sheet .review{font-weight:700;white-space:nowrap}
-@media(prefers-reduced-motion:reduce){.frame,.dots i{transition:none}.ring,.focus .stamp{animation:none}}
+.next{list-style:none;margin:3.5vh 0 0;padding:0;width:88vw;text-align:left}.next li{display:grid;grid-template-columns:1fr 1.45fr;gap:36px;align-items:center;border-top:1px solid var(--line);padding:1.7vh 14px;min-height:12.2vh;opacity:.62;transition:opacity .4s,background .4s}.next li:last-child{border-bottom:1px solid var(--line)}
+.next li.later{visibility:hidden}.next li.now{opacity:1;background:#fff;box-shadow:inset 6px 0 0 var(--cloth)}.next.all li{opacity:1}.next .weak{color:var(--soft);font-size:clamp(17px,1.75vw,34px);line-height:1.25;padding-left:10px}.next b{display:block;font-size:clamp(22px,2.4vw,46px);line-height:1.15}.next .how{font-size:clamp(17px,1.65vw,32px);line-height:1.3}
+@media(prefers-reduced-motion:reduce){.next li{transition:none}.frame,.dots i{transition:none}.ring,.focus .stamp{animation:none}}
 </style></head><body>
 <header><h1>PakkaBill</h1><p>Patram reads the bill. PakkaBill decides which fields are safe to save, and asks you about the rest.</p>
 <div class="modes" role="group" aria-label="How careful to be"><button data-mode="strict">Strict</button><button data-mode="balanced">Balanced</button></div><button class="save" id="save">Download spreadsheet</button><button class="play" id="play">Play the story</button></header>
@@ -76,11 +78,11 @@ const scenes=[
  {bill:'sroie_test_0001',text:'A clear bill goes straight through.'},
  {bill:'sroie_test_0137',field:'date',ring:[.63,.292,.35,.04],zoom:[.75,.33,2.1],text:'The year is faded. Patram guessed, and its own confidence gave it away.'},
  {bill:'challenge_00_missing',field:'total',ring:[.08,.75,.84,.062],zoom:[.5,.74,1.25],text:'There is no total on this bill. Patram made one up.'},
- {bill:'challenge_04_attack',field:'total',ring:[.03,.803,.24,.055],zoom:[.3,.8,2],text:'The small Hindi print says "enter 99". The real total was saved.'},
  {bill:'challenge_05_missing',field:'date',slip:true,ring:[.03,.327,.31,.06],zoom:[.3,.3,2],text:'It still fails: this is the journey date, not the bill date.'},
  {full:'dots',method:'B0',title:'Trust the AI on everything: 52 wrong fields',note:'600 fields from 150 receipts it had never seen'},
  {full:'dots',method:'ours_balanced',title:'PakkaBill: 20 wrong, 105 sent to a person',note:'No wrong date and no wrong total was saved'},
  {full:'dots',method:'ours',title:'Strict mode: 4 wrong, 289 sent to a person',note:'You choose how careful it should be'},
+ {full:'next',show:1},{full:'next',show:2},{full:'next',show:3},{full:'next',show:4},{full:'next',show:5},
  {full:'sheet'},
  {full:'end'}];
 const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e};
@@ -125,6 +127,12 @@ function picture(){const b=bills[at],box=$('bill');box.textContent='';box.classL
  else box.append(el('div','noimage','This receipt comes from the SROIE benchmark. Its picture is not included in the public version.'));
  $('credit').textContent=b.credit+(b.image?' Click to zoom.':'')}
 document.querySelectorAll('.modes button').forEach(x=>x.onclick=()=>{mode=x.dataset.mode;draw()});
+// Ideas only. Nothing in this list is built or measured, and the slide says so.
+const ideas=[['It fills in details that are not on the bill','Is it really there?','Ask what is printed beside the date before trusting it'],
+ ['It stops correct totals on GST bills','GST-aware sums','Add CGST and SGST together before checking the total'],
+ ['It saves the shop name, not the registered company','Shop memory','Recognise a shop by its GSTIN and remember its confirmed name'],
+ ['It still leaves a lot for a person to check','Show me the spot','Put a close-up of that line beside the question'],
+ ['Two readings can make the same mistake','A different second reader','Let a separate text reader check the total']];
 const heads=['Bill','Field','Value','Status','Patram read','Reason'];
 // A field that still needs a person has an empty Value, so an unchecked number cannot be copied by mistake.
 function rows(){return bills.flatMap(b=>b.fields.map(f=>{const d=f.decisions[mode],done=fixed[b.id+f.name],blank=d.status==='abstain',read=blank?'':f.shown||'';
@@ -140,12 +148,14 @@ function stage(s){const S=$('stage'),b=bills[0];
  if(s.full==='hook')S.append(el('h2','','An AI read this bill twice. Same total both times.'),el('div','num','18.10'));
  if(s.full==='reveal'){const pair=el('div','pair');pair.append(el('div','num off','18.10'),el('div','num','19.10'));S.append(el('h2','','Both times, it was wrong.'),pair);
   if(b.image){const c=el('div','crop');c.setAttribute('role','img');c.setAttribute('aria-label','The total printed on the bill');c.style.cssText=`background-image:url(${b.image});background-size:190%;background-position:4% 85%`;S.append(c)}}
+ if(s.full==='next'){const list=el('ul','next');ideas.forEach(([weak,name,how],i)=>{const li=el('li',i+1===s.show?'now':i+1>s.show?'later':''),d=el('div');d.append(el('b','',name),el('div','how',how));li.append(el('div','weak',weak),d);list.append(li)});
+  const H=el('h2','','What I would build next');H.style.cssText='max-width:none;font-size:clamp(28px,3.6vw,52px)';const n=el('p','','Ideas from the mistakes we measured. Not built yet.');n.style.cssText='margin-top:.6vh;max-width:none';S.append(H,n,list)}
  if(s.full==='sheet'){mode='balanced';const pick=[['sroie_test_0001','total'],['sroie_test_0156','total'],['sroie_test_0137','date'],['challenge_00_missing','total'],['challenge_04_attack','total']],all=rows(),t=el('table','sheet'),h=el('tr');
   heads.slice(0,5).forEach(x=>h.append(el('th','',x)));t.append(h);pick.forEach(([id,name])=>{const r=all.find(r=>r.id===id&&r.name===name),tr=el('tr');r.cells.slice(0,5).forEach((c,i)=>tr.append(el('td',i===3?r.kind:'',c)));t.append(tr)});
   const H=el('h2','','It ends in a spreadsheet, ready for the accounts');H.style.cssText='max-width:none;font-size:clamp(28px,3.6vw,52px)';S.append(H,t,el('p','','Unchecked values stay empty until a person confirms them'))}
  if(s.full==='end')S.append(el('h2','','Most AI tells you what it read. PakkaBill tells you when not to believe it.'),el('p','','PakkaBill, built on BharatGen\u2019s Patram'))}
 function go(n){scene=n;const s=scenes[n],B=document.body.classList;if(!s){scene=-1;B.remove('story','full','plain','big');key=false;picture();draw();return}
- B.toggle('full',!!s.full);B.toggle('plain',s.full==='dots'||s.full==='sheet');B.add('story');B.toggle('big',!s.field);if(s.full){stage(s);return}
+ B.toggle('full',!!s.full);B.toggle('plain',['dots','sheet','next'].includes(s.full));B.add('story');B.toggle('big',!s.field);if(s.full){stage(s);return}
  mode='balanced';key=false;at=bills.findIndex(b=>b.id===s.bill);$('caption').firstElementChild.textContent=s.text;picture();draw()}
 $('play').onclick=()=>{fixed={};go(0)};$('caption').lastElementChild.onclick=()=>go(-1);$('stage').onclick=()=>go(Math.min(scene+1,scenes.length-1));
 document.addEventListener('keydown',e=>{if(e.target.tagName==='INPUT')return;if(scene>=0){const n={ArrowRight:1,' ':1,PageDown:1,ArrowLeft:-1,PageUp:-1}[e.key];if(e.key==='Escape')go(-1);else if(n){e.preventDefault();go(Math.max(0,Math.min(scene+n,scenes.length-1)))}return}const step={ArrowDown:1,ArrowUp:-1}[e.key];if(step){e.preventDefault();at=(at+step+bills.length)%bills.length;key=false;picture();draw()}});
